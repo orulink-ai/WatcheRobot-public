@@ -43,6 +43,7 @@ SDK Daemon
 
 ## 下一步
 
+- [自定义 MCP 开发与接入指南](./custom-mcp.md)
 - [固件版本管理](./firmware-version-management.md)
 - [Python SDK 概览](../sdk/index.md)
 - [故障排查](../troubleshooting/index.md)

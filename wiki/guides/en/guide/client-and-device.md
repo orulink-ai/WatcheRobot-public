@@ -38,6 +38,7 @@ This boundary gives third-party Applications ownership of their protocol without
 
 ## Next steps
 
+- [Custom MCP developer guide](custom-mcp.md)
 - [Firmware version management](firmware-version-management.md)
 - [SDK and Applications](../sdk/index.md)
 - [Troubleshooting](../troubleshooting/index.md)
