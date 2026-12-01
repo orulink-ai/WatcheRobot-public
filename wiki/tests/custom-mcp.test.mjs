@@ -8,14 +8,16 @@ import { buildSidebar } from '../navigation.mjs';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = path => readFile(resolve(root, path), 'utf8');
 
-test('custom MCP developer guide is bilingual, grounded in desktop/ESP32 contracts, and marks planned features clearly', async () => {
+test('custom MCP developer guide is bilingual, covers shipped HTTP + native stdio + curated presets + hybrid Tool Search, and preserves public hygiene', async () => {
   const expectedSections = [
     'overview',
     'protocol-contract',
+    'curated-presets',
+    'tool-search-routing',
     'quickstart',
     'best-practices',
     'desktop-setup',
-    'stdio-and-roadmap',
+    'http-bridging',
     'testing-and-troubleshooting',
     'related',
   ];
@@ -33,6 +35,8 @@ test('custom MCP developer guide is bilingual, grounded in desktop/ESP32 contrac
     assert.deepEqual([...text.matchAll(/^## .+\{#([^}]+)\}/gm)].map(m => m[1]), expectedSections, path);
 
     for (const token of [
+      // Protocol versions (HTTP + stdio)
+      '2024-11-05',
       '2025-03-26',
       '2025-06-18',
       '2025-11-25',
@@ -41,26 +45,75 @@ test('custom MCP developer guide is bilingual, grounded in desktop/ESP32 contrac
       'tools/call',
       'Mcp-Session-Id',
       'Authorization: Bearer',
+      // Budgets & limits
       '512 KB',
       '64 KiB',
+      '48 KiB',
       'desktop_mcp_',
+      // Native stdio & security guardrails
+      'mcp.json',
+      'mcpServers',
+      'stderr',
+      'SHA-256',
+      'LD_',
+      'DYLD_',
+      'BASH_FUNC_',
+      'NODE_OPTIONS',
+      'PYTHONPATH',
+      '300',
+      '45',
+      '12',
+      '2,048',
+      // Curated community stdio presets & preflight
+      'Filesystem',
+      'Fetch',
+      'Memory',
+      'Time',
+      'GitHub',
+      'npx',
+      'uvx',
+      // Hybrid Tool Search meta-gateway
+      'Tool Search',
+      'desktop_mcp_search_tools',
+      'desktop_mcp_invoke_tool',
+      // Starter SDKs & optional HTTP bridge
       'FastMCP',
       'StreamableHTTPServerTransport',
       'supergateway',
       'mcp-proxy',
-      'Tool Search',
     ]) {
       assert.ok(text.includes(token), `${path} missing ${token}`);
     }
 
-    // Planned capabilities must be explicitly disclosed as planned, never shipped.
-    const roadmap = text.split('{#stdio-and-roadmap}')[1].split('\n## ')[0];
-    assert.match(roadmap, /规划中|Planned/i, path);
-    assert.match(roadmap, /stdio/i, path);
-    assert.match(roadmap, /Tool Search/, path);
+    // Native stdio and Hybrid Tool Search are shipped capabilities — never describe them as planned/unsupported.
+    assert.doesNotMatch(
+      text,
+      /规划中能力|当前版本尚未提供|当前仅直接连接|不支持本机\s*`?stdio`?|Planned capabilities|not yet shipped|not available in the current release|currently connects only to/i,
+      `${path} still contains stale planned/unsupported language`,
+    );
 
-    // No internal/private links or local paths.
-    assert.doesNotMatch(text, /feishu\.cn|D:\\|C:\\|local-mcp\.json|PR #/, path);
+    // Curated presets section must document all 5 presets and the 22/25 voice tool budget.
+    const presetsSection = text.split('{#curated-presets}')[1].split('\n## ')[0];
+    for (const preset of ['Filesystem', 'Fetch', 'Memory', 'Time', 'GitHub']) {
+      assert.ok(presetsSection.includes(preset), `${path} curated-presets missing ${preset}`);
+    }
+    assert.match(presetsSection, /22/, `${path} curated-presets missing 22-tool combined default`);
+    assert.match(presetsSection, /25/, `${path} curated-presets missing 25-tool voice budget`);
+
+    // Hybrid routing section must document thresholds (20 tools / 48 KiB / 12 pinned / 64 KiB).
+    const routingSection = text.split('{#tool-search-routing}')[1].split('\n## ')[0];
+    assert.match(routingSection, /20/, path);
+    assert.match(routingSection, /48 KiB/, path);
+    assert.match(routingSection, /12/, path);
+    assert.match(routingSection, /desktop_mcp_search_tools/, path);
+    assert.match(routingSection, /desktop_mcp_invoke_tool/, path);
+
+    // Public-repo hygiene: zero internal repo names, internal files, private links, product IDs, local paths, or ports.
+    assert.doesNotMatch(
+      text,
+      /feishu\.cn|D:\\|C:\\|local-mcp\.json|local-mcp\.jsonl|PR #|WatcheRobot_client|WatcheRobot-Workspace|WatcheRobot_esp32|dev_log|12336|12656|\bCOM\d+\b|192\.168\./,
+      `${path} contains disallowed internal/private reference`,
+    );
 
     const clientGuide = await read(`wiki/guides/${lang === 'en' ? 'en/' : ''}guide/client-and-device.md`);
     assert.match(clientGuide, /custom-mcp\.md/, lang);
