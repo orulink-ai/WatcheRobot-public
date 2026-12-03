@@ -112,9 +112,7 @@ In Watcher Desktop, enter the code when prompted. For SDK access, first follow t
 watcherobot robot pair 123456
 ```
 
-Replace `123456` with the robot's current code, not the example in the screenshot. Run `watcherobot robot status` to confirm the device is connected; saved pairing alone does not mean it is online.
-
-See [Client and device](../../guide/client-and-device.md) for connection states.
+Replace `123456` with the robot's current code, not the example in the screenshot. Run `watcherobot robot status` to confirm the device is connected; saved pairing alone does not mean it is online. See [Getting started](../../guide/getting-started.md) for the full setup flow.
 
 ## Connect a phone {#phone}
 

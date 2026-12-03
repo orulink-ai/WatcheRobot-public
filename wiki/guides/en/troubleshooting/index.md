@@ -42,7 +42,7 @@ Third-party Applications may safely ignore unsupported desktop business frames, 
 - Record the failed stage, target version, and client logs.
 - If the firmware bundle did not finish downloading or verification failed, check the network and download it again. The robot has not been modified at this stage.
 - If USB flashing has started, reconnect USB and run the complete flash again.
-- Use [USB wired recovery](../guide/firmware-version-management.md#usb-wired-recovery) when the robot cannot boot.
+- Use [USB complete recovery flashing](../../../../docs/flashing.md#full) when the robot cannot boot.
 
 ## Before reporting an issue
 

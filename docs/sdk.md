@@ -2,11 +2,9 @@ English | [简体中文](sdk_zh.md)
 
 # Python SDK Quick Start
 
-**Recommended: [create your first app with an AI agent and Skill](../wiki/guides/en/guide/create-with-agent.md)**. Copy a prompt and let the AI help prepare the environment, generate code and run checks; confirm execution and verify the real effects yourself. Continue below if you prefer manual development.
+**Recommended: [create your first app with an AI agent and Skill](../wiki/guides/en/guide/create-with-agent.md)**. The steps below are a manual setup reference, not a prerequisite for the Skill route.
 
-The following is a manual setup reference, not a prerequisite for the Skill route.
-
-Build a managed Application on your computer to control the robot, without flashing custom ESP32 firmware. This guide targets SDK **0.1.12**, with Python **3.10–3.12** (3.11 recommended). The public repository's `python-sdk/` may pin an older revision; it does not identify your installed package.
+This guide targets SDK **0.1.12**, with Python **3.10–3.12** (3.11 recommended). The public repository's `python-sdk/` may pin an older revision; it does not identify your installed package.
 
 ## 1. Install the SDK
 
@@ -61,5 +59,6 @@ The base template starts the application lifecycle; it does not move the robot a
 - [Create a voice conversation](../wiki/guides/en/products/watcherobot/voice.md): the built-in ASR, LLM, and TTS template.
 - [SDK and Application architecture](../wiki/guides/en/sdk/index.md).
 - [SDK 0.1.12 source and full reference](https://github.com/orulink-ai/WatcheRobot_python_sdk/tree/cc0a31993b4fe1a607e75ad920ad013e5ddc934a).
+- For Custom MCP or device firmware paths, see the [Development Overview](../wiki/guides/en/guide/develop.md).
 
 For problems, record `watcherobot --version`, `watcherobot daemon status`, and `watcherobot robot status`. Do not launch competing Daemon versions; stopping or switching runtimes affects the active application.

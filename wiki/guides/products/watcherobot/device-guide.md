@@ -112,9 +112,7 @@ SDK 也提供配网方式，见本站 [Python SDK 快速开始](../../../../docs
 watcherobot robot pair 123456
 ```
 
-将 `123456` 替换为设备当前显示的配对码，不要照抄截图中的号码。再运行 `watcherobot robot status` 确认设备已连接；保存配对关系不等于设备当前在线。
-
-更多连接状态说明见[客户端与设备](../../guide/client-and-device.md)。
+将 `123456` 替换为设备当前显示的配对码，不要照抄截图中的号码。再运行 `watcherobot robot status` 确认设备已连接；保存配对关系不等于设备当前在线。完整接入步骤见[快速开始](../../guide/getting-started.md)。
 
 ## 连接手机 {#phone}
 

@@ -2,11 +2,9 @@
 
 # Python SDK 快速开始
 
-**推荐新手先用 [AI Agent + Skill 创建第一个应用](../wiki/guides/guide/create-with-agent.md)**：复制提示词，让 AI 协助准备环境、生成程序和检查；你负责确认运行并验收效果。希望手动开发时，继续阅读下方步骤。
+**推荐新手先用 [AI Agent + Skill 创建第一个应用](../wiki/guides/guide/create-with-agent.md)**；下方为手动安装与开发参考，并非使用 Skill 的必读前置。
 
-以下为手动安装与开发参考，不是使用 Skill 的必读前置。
-
-在电脑上编写 Application，通过 SDK 控制机器人，不需要重新烧录自定义 ESP32 固件。本文按 SDK **0.1.12** 核对，支持 Python **3.10–3.12**，推荐 3.11。公开仓库的 `python-sdk/` 可能固定在较早版本，不代表当前安装包版本。
+本文按 SDK **0.1.12** 核对，支持 Python **3.10–3.12**（推荐 3.11）。公开仓库的 `python-sdk/` 可能固定在较早版本，不代表当前安装包版本。
 
 ## 1. 安装 SDK
 
@@ -61,5 +59,6 @@ watcherobot app run
 - [快速创建语音对话](../wiki/guides/products/watcherobot/voice.md)：内置 voice 模板连接 ASR、LLM 和 TTS。
 - [SDK 与 Application 的关系](../wiki/guides/sdk/index.md)。
 - [SDK 0.1.12 源码与完整参考](https://github.com/orulink-ai/WatcheRobot_python_sdk/tree/cc0a31993b4fe1a607e75ad920ad013e5ddc934a)。
+- 需要自定义 MCP 或设备端固件开发，见[开发方式总览](../wiki/guides/guide/develop.md)。
 
 遇到问题，先记录 `watcherobot --version`、`watcherobot daemon status` 和 `watcherobot robot status`。不要反复启动不同版本的 Daemon；停止或切换运行时会影响正在运行的应用。

@@ -58,35 +58,197 @@ async function copy() {
 <template>
   <div class="skill-prompt">
     <p class="default-effect">{{ customized ? (english ? 'Your custom requirement is ready to copy.' : '已使用你修改的需求，可直接复制。') : (english ? 'Your first app: touch the robot’s back → blue light for one second.' : '第一个程序：触摸机器人背部 → 蓝灯亮一秒。') }}</p>
-    <button class="copy" type="button" :disabled="!prompt" @click="copy">{{ english ? 'Copy and send to your AI' : '复制，发给你的 AI' }}</button>
-    <span role="status">{{ status }}</span>
+    <div class="action-row">
+      <button class="copy" type="button" :disabled="!prompt" @click="copy">
+        <svg class="copy-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+          <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />
+          <path d="M10.5 5.5V3.75A1.25 1.25 0 0 0 9.25 2.5H3.75A1.25 1.25 0 0 0 2.5 3.75v5.5A1.25 1.25 0 0 0 3.75 10.5H5.5" />
+        </svg>
+        <span>{{ english ? 'Copy and send to your AI' : '复制，发给你的 AI' }}</span>
+      </button>
+      <span v-if="status" class="copy-status" role="status">{{ status }}</span>
+    </div>
     <details class="customize">
       <summary>{{ english ? 'Want to build something else?' : '想做别的？' }}</summary>
-      <div class="examples">
-        <button v-for="sample in samples" :key="sample[0]" type="button" @click="select(sample)">{{ sample[0] }}<small>{{ sample[2] }}</small></button>
+      <div class="customize-body">
+        <div class="examples">
+          <button
+            v-for="sample in samples"
+            :key="sample[0]"
+            type="button"
+            :class="{ 'is-active': requirement === sample[1] }"
+            @click="select(sample)"
+          >
+            <span class="sample-title">{{ sample[0] }}</span>
+            <small>{{ sample[2] }}</small>
+          </button>
+        </div>
+        <label for="skill-requirement">{{ english ? 'Your requirement' : '你的需求' }}</label>
+        <textarea id="skill-requirement" v-model="requirement" rows="3" @input="status = ''; customized = true" />
+        <small class="hint">{{ english ? 'Edit here, then use the same copy button above.' : '修改后使用上方同一个复制按钮。' }}</small>
       </div>
-      <label for="skill-requirement">{{ english ? 'Your requirement' : '你的需求' }}</label>
-      <textarea id="skill-requirement" v-model="requirement" rows="3" @input="status = ''; customized = true" />
-      <small>{{ english ? 'Edit here, then use the same copy button above.' : '修改后使用上方同一个复制按钮。' }}</small>
     </details>
   </div>
 </template>
 <style scoped>
-.skill-prompt { margin:24px 0; padding:24px; border:1px solid var(--vp-c-divider); border-radius:6px; background:var(--vp-c-brand-soft); backdrop-filter:blur(12px); }
-.default-effect { margin:0 0 16px; }
-.customize { margin-top:20px; border-top:1px solid var(--vp-c-divider); padding-top:16px; }
-summary { cursor:pointer; }
-.examples { margin-top:16px; }
-.examples { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-bottom:22px; }
-.examples button { border:1px solid var(--vp-c-divider); padding:12px; text-align:left; color:var(--vp-c-text-1); background:var(--vp-c-bg); }
-small { display:block; margin-top:5px; color:var(--vp-c-text-2); font-size:12px; line-height:1.6; }
-label { display:block; margin-bottom:10px; }
-textarea { display:block; width:100%; min-height:110px; resize:vertical; padding:12px; border:1px solid var(--vp-c-divider); color:var(--vp-c-text-1); background:var(--vp-c-bg); font:inherit; font-size:14px; line-height:1.8; }
-.generated { min-height:180px; }
-.destination { font-size:12px; overflow-wrap:anywhere; color:var(--vp-c-text-2); }
-button { border-radius:3px; font:inherit; cursor:pointer; }
-.copy { margin-top:16px; padding:9px 16px; background:var(--vp-c-brand-1); color:var(--vp-c-bg); }
-button:disabled { opacity:.5; cursor:not-allowed; }
-span { display:block; margin-top:10px; font-size:12px; color:var(--vp-c-text-2); }
-@media(max-width:640px) { .examples { grid-template-columns:1fr; } }
+.skill-prompt {
+  margin: 20px 0;
+  padding: 20px 24px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 10px;
+  background: var(--vp-c-bg-soft);
+}
+.default-effect {
+  margin: 0 0 16px;
+  color: var(--vp-c-text-1);
+  font-size: 15px;
+  line-height: 1.65;
+}
+.action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  border: 1px solid var(--vp-button-brand-border);
+  border-radius: 8px;
+  background: var(--vp-button-brand-bg);
+  color: var(--vp-button-brand-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background-color var(--wr-motion-fast) var(--wr-motion-ease),
+    border-color var(--wr-motion-fast) var(--wr-motion-ease),
+    transform var(--wr-motion-fast) var(--wr-motion-ease);
+}
+.copy:hover:not(:disabled) {
+  border-color: var(--vp-button-brand-hover-border);
+  background: var(--vp-button-brand-hover-bg);
+}
+.copy:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.copy:focus-visible {
+  outline: 3px solid var(--vp-c-brand-1);
+  outline-offset: 3px;
+}
+.copy:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.copy-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.copy-status {
+  color: var(--vp-c-text-2);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.customize {
+  margin-top: 18px;
+  border-top: 1px solid var(--vp-c-divider);
+  padding-top: 14px;
+}
+.customize summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--vp-c-text-2);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+  transition: color var(--wr-motion-fast) var(--wr-motion-ease);
+}
+.customize summary:hover,
+.customize[open] summary {
+  color: var(--vp-c-text-1);
+}
+.customize-body {
+  margin-top: 14px;
+}
+.examples {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.examples button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  background: var(--vp-c-bg-elv);
+  color: var(--vp-c-text-1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--wr-motion-fast) var(--wr-motion-ease),
+    background-color var(--wr-motion-fast) var(--wr-motion-ease);
+}
+.examples button:hover {
+  border-color: var(--vp-c-brand-2);
+  background: var(--vp-c-bg);
+}
+.examples button.is-active {
+  border-color: var(--vp-c-brand-1);
+  box-shadow: inset 2px 0 0 var(--vp-c-brand-1);
+  background: var(--vp-c-bg);
+}
+.sample-title {
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+small {
+  display: block;
+  margin-top: 4px;
+  color: var(--vp-c-text-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--vp-c-text-1);
+  font-size: 13px;
+  font-weight: 550;
+}
+textarea {
+  display: block;
+  width: 100%;
+  min-height: 96px;
+  resize: vertical;
+  padding: 12px 14px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  background: var(--vp-c-bg-elv);
+  color: var(--vp-c-text-1);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.7;
+  transition: border-color var(--wr-motion-fast) var(--wr-motion-ease);
+}
+textarea:focus {
+  outline: none;
+  border-color: var(--vp-c-brand-1);
+}
+.hint {
+  margin-top: 8px;
+}
+@media (max-width: 640px) {
+  .skill-prompt { padding: 18px; }
+  .examples { grid-template-columns: 1fr; }
+}
 </style>

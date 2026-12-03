@@ -36,25 +36,103 @@ test('C SDK preview is separate from Python and HIL maintenance stays hidden', (
       route: prefix + route,
       title: `Hidden preview ${index}`,
     }));
-    const links = JSON.stringify(buildSidebar(catalog, lang));
+    const sidebar = buildSidebar(catalog, lang);
+    const links = JSON.stringify(sidebar);
     for (const route of visible) assert.ok(links.includes(prefix + route));
     for (const route of historical) assert.ok(!links.includes(prefix + route));
-    assert.match(links, /C SDK/);
+    assert.match(links, /App & Firmware Dev|应用与固件开发/);
+    const devGroup = sidebar[0].items.find(g => g.text === (lang === 'zh' ? '应用与固件开发' : 'App & Firmware Dev'));
+    const pythonGroup = devGroup.items.find(i => i.text === 'Python SDK');
+    assert.ok(pythonGroup);
+    assert.ok(!pythonGroup.items.some(i => i.link.includes('embedded-sdk')));
+    assert.ok(devGroup.items.some(i => i.link === prefix + '/docs/embedded-sdk' && !i.items));
     assert.match(links, /Python SDK/);
-    assert.match(links, /Hardware|硬件专区/);
+    assert.match(links, /Hardware & Tutorials|硬件与教程/);
     assert.doesNotMatch(links, /hardware-in-the-loop/);
   }
 });
 
 test('resource indexes and support rules use a single sidebar entry in each language', () => {
-  const hardware = ['/guide/reproduction', '/docs/pcb-fabrication', '/guide/assembly', '/hardware/'];
-  const removed = ['/hardware/pcb/spares', '/firmware/', '/docs/versions', '/docs/compatibility', '/CONTRIBUTING', '/SECURITY', '/docs/governance', '/docs/release-process', '/skills/watche-release-flash/', '/skills/watche-sd-card-write/', '/troubleshooting/'];
+  const hardwareLink = '/guide/reproduction';
+  const hardwareItems = ['/docs/pcb-fabrication', '/guide/assembly', '/guide/stickers', '/docs/flashing', '/docs/sd-card-assets', '/hardware/'];
+  const removed = ['/hardware/pcb/spares', '/firmware/', '/docs/versions', '/docs/compatibility', '/CONTRIBUTING', '/SECURITY', '/docs/governance', '/docs/release-process', '/skills/watche-release-flash/', '/skills/watche-sd-card-write/', '/troubleshooting/', '/guide/client-and-device', '/guide/firmware-version-management'];
   for (const lang of ['zh', 'en']) {
     const prefix = lang === 'zh' ? '' : '/en';
-    const catalog = [...hardware, ...removed, '/products/watcherobot/community'].map(route => ({lang, route:prefix + route, title:route}));
+    const catalog = [hardwareLink, ...hardwareItems, ...removed, '/products/watcherobot/community'].map(route => ({lang, route:prefix + route, title:route}));
     const groups = buildSidebar(catalog, lang)[0].items;
-    assert.deepEqual(groups.find(g => g.text === (lang === 'zh' ? '硬件专区' : 'Hardware')).items.map(i => i.link), hardware.map(r => prefix + r));
-    assert.deepEqual(groups.find(g => g.text === (lang === 'zh' ? '支持与贡献' : 'Support and contribution')).items.map(i => i.link), [prefix + '/products/watcherobot/community']);
+    const hw = groups.find(g => g.text === (lang === 'zh' ? '硬件与教程' : 'Hardware & Tutorials'));
+    assert.equal(hw.link, prefix + hardwareLink);
+    assert.deepEqual(hw.items.map(i => i.link), hardwareItems.map(r => prefix + r));
+    const support = groups.find(g => g.text === (lang === 'zh' ? '支持与贡献' : 'Support and contribution'));
+    assert.equal(support.link, prefix + '/products/watcherobot/community');
+    assert.equal(support.items, undefined);
+  }
+});
+
+test('App & Firmware Dev unifies Python SDK, Custom MCP, and C SDK under clickable parent /guide/develop while keeping User guides clean', async () => {
+  const userGuideItems = ['/guide/getting-started', '/products/watcherobot/device-guide', '/docs/action-test'];
+  const tutorialItems = ['/docs/pcb-fabrication', '/guide/assembly', '/guide/stickers', '/docs/flashing', '/docs/sd-card-assets', '/hardware/'];
+  const pythonItems = ['/guide/create-with-agent', '/docs/sdk', '/products/watcherobot/capabilities', '/products/watcherobot/voice'];
+  const allRoutes = ['/', ...userGuideItems, '/guide/reproduction', ...tutorialItems, '/guide/develop', '/sdk/', ...pythonItems, '/guide/custom-mcp', '/docs/embedded-sdk', '/products/watcherobot/community'];
+
+  for (const lang of ['zh', 'en']) {
+    const prefix = lang === 'zh' ? '' : '/en';
+    const catalog = allRoutes.map(route => ({
+      lang,
+      route: prefix + route,
+      title: route,
+    }));
+    const groups = buildSidebar(catalog, lang)[0].items;
+    assert.deepEqual(
+      groups.map(g => g.text),
+      lang === 'zh'
+        ? ['使用指南', '硬件与教程', '应用与固件开发', '支持与贡献']
+        : ['User guides', 'Hardware & Tutorials', 'App & Firmware Dev', 'Support and contribution'],
+    );
+    assert.equal(groups[0].link, prefix + '/');
+    assert.deepEqual(groups[0].items.map(i => i.link), userGuideItems.map(r => prefix + r));
+    assert.equal(groups[1].link, prefix + '/guide/reproduction');
+    assert.deepEqual(groups[1].items.map(i => i.link), tutorialItems.map(r => prefix + r));
+
+    const devGroup = groups[2];
+    assert.equal(devGroup.link, prefix + '/guide/develop');
+    assert.equal(devGroup.collapsed, false);
+    assert.equal(devGroup.items.length, 3);
+    assert.equal(devGroup.items[0].text, 'Python SDK');
+    assert.equal(devGroup.items[0].link, prefix + '/sdk/');
+    assert.equal(devGroup.items[0].collapsed, false);
+    assert.deepEqual(devGroup.items[0].items.map(i => i.link), pythonItems.map(r => prefix + r));
+    assert.equal(devGroup.items[1].link, prefix + '/guide/custom-mcp');
+    assert.equal(devGroup.items[1].items, undefined);
+    assert.equal(devGroup.items[2].link, prefix + '/docs/embedded-sdk');
+    assert.equal(devGroup.items[2].items, undefined);
+
+    assert.equal(groups[3].link, prefix + '/products/watcherobot/community');
+    assert.equal(groups[3].items, undefined);
+
+    // Older snapshots without /guide/develop, /sdk/, or /guide/custom-mcp must omit missing parent links and empty items.
+    const legacy = buildSidebar([{lang, route: prefix + '/docs/sdk', title: 'SDK'}], lang)[0].items;
+    assert.equal(legacy.length, 1);
+    assert.equal(legacy[0].link, undefined);
+    assert.deepEqual(legacy[0].items.map(sub => ({text: sub.text, link: sub.link})), [{text: 'Python SDK', link: undefined}]);
+  }
+
+  const config = await read('wiki/.vitepress/config.mts');
+  for (const route of ['/guide/getting-started', '/guide/reproduction', '/guide/develop', '/hardware/']) {
+    assert.ok(config.includes(`'${route}'`), route);
+    assert.ok(config.includes(`'/en${route}'`), `/en${route}`);
+  }
+
+  for (const [path, heading, sdkTarget] of [
+    ['wiki/guides/guide/develop.md', '# 开发方式总览', 'sdk_zh.md'],
+    ['wiki/guides/en/guide/develop.md', '# Development Overview', 'sdk.md'],
+  ]) {
+    const hub = await read(path);
+    assert.match(hub, new RegExp(`^${heading}$`, 'm'));
+    assert.match(hub, /create-with-agent\.md/);
+    assert.ok(hub.includes(sdkTarget), `${path} missing ${sdkTarget}`);
+    assert.match(hub, /custom-mcp\.md/);
+    assert.match(hub, /embedded-sdk(?:_zh)?\.md/);
   }
 });
 
@@ -258,7 +336,7 @@ test('Skill-led app onboarding provides the full download and bilingual entry po
     assert.match(text, /Python 3\.10/);
   }
   const nav = await read('wiki/navigation.mjs');
-  assert.match(nav, /'Python SDK', 'Python SDK', \['\/docs\/sdk', '\/guide\/create-with-agent'/);
+  assert.match(nav, /'Python SDK',\s*'Python SDK',\s*'\/sdk\/',\s*\[\s*'\/guide\/create-with-agent',\s*'\/docs\/sdk'/);
   const component = await read('wiki/.vitepress/theme/SkillPrompt.vue');
   assert.match(component, /window\.location\.origin/);
   assert.match(component, /navigator\.clipboard\.writeText/);

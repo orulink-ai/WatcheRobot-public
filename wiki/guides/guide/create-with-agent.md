@@ -44,4 +44,4 @@ AI 会告诉你：项目在哪、怎么启动、哪些还没在真机上验证�
 
 [全部功能与 API](/products/watcherobot/capabilities) · [语音应用](/products/watcherobot/voice) · [社区与支持](/products/watcherobot/community)
 
-本页创建的是电脑端 Python 应用；设备端固件开发请走 [C SDK（开发预览）](/docs/embedded-sdk)。
+本页创建的是电脑端 Python 应用；需要自定义 MCP 或固件开发等其他方式，请看[开发方式总览](/guide/develop)。

@@ -30,13 +30,14 @@ test('sticker tutorial covers gray and blue sets with twelve positions and share
   assert.deepEqual(imageSets[0],imageSets[1]);
 });
 
-test('sticker tutorial follows device use in User guides, not hardware manufacturing',()=>{
+test('sticker tutorial sits in Hardware & Tutorials after assembly, not User guides',()=>{
   for(const lang of ['zh','en']){
     const prefix=lang==='en'?'/en':'';
-    const catalog=['/products/watcherobot/device-guide','/guide/stickers','/hardware/'].map(route=>({lang,route:prefix+route,title:route}));
+    const catalog=['/products/watcherobot/device-guide','/guide/assembly','/guide/stickers','/hardware/'].map(route=>({lang,route:prefix+route,title:route}));
     const groups=buildSidebar(catalog,lang)[0].items;
     const guide=groups.find(g=>g.text===(lang==='zh'?'使用指南':'User guides'));
-    assert.deepEqual(guide.items.map(i=>i.link),[prefix+'/products/watcherobot/device-guide',prefix+'/guide/stickers']);
-    assert.ok(!groups.find(g=>g.text===(lang==='zh'?'硬件专区':'Hardware')).items.some(i=>i.link.includes('stickers')));
+    assert.deepEqual(guide.items.map(i=>i.link),[prefix+'/products/watcherobot/device-guide']);
+    const tutorials=groups.find(g=>g.text===(lang==='zh'?'硬件与教程':'Hardware & Tutorials'));
+    assert.deepEqual(tutorials.items.map(i=>i.link),[prefix+'/guide/assembly',prefix+'/guide/stickers',prefix+'/hardware/']);
   }
 });
