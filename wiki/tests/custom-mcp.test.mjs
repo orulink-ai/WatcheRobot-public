@@ -10,13 +10,13 @@ const read = path => readFile(resolve(root, path), 'utf8');
 
 test('custom MCP developer guide is bilingual, covers shipped HTTP + native stdio + curated presets + hybrid Tool Search, and preserves public hygiene', async () => {
   const expectedSections = [
-    'overview',
-    'protocol-contract',
+    'desktop-setup',
     'curated-presets',
-    'tool-search-routing',
     'quickstart',
     'best-practices',
-    'desktop-setup',
+    'overview',
+    'tool-search-routing',
+    'protocol-contract',
     'http-bridging',
     'testing-and-troubleshooting',
     'related',
@@ -115,15 +115,15 @@ test('custom MCP developer guide is bilingual, covers shipped HTTP + native stdi
       `${path} contains disallowed internal/private reference`,
     );
 
-    const clientGuide = await read(`wiki/guides/${lang === 'en' ? 'en/' : ''}guide/client-and-device.md`);
-    assert.match(clientGuide, /custom-mcp\.md/, lang);
+    const developGuide = await read(`wiki/guides/${lang === 'en' ? 'en/' : ''}guide/develop.md`);
+    assert.match(developGuide, /custom-mcp\.md/, lang);
   }
 });
 
-test('custom MCP guide sits after client-and-device in User guides sidebar', () => {
+test('custom MCP guide sits directly under App & Firmware Dev, separate from User guides', () => {
   for (const lang of ['zh', 'en']) {
     const prefix = lang === 'en' ? '/en' : '';
-    const catalog = ['/guide/client-and-device', '/guide/custom-mcp', '/docs/sdk'].map(route => ({
+    const catalog = ['/guide/getting-started', '/guide/develop', '/guide/custom-mcp', '/docs/sdk'].map(route => ({
       lang,
       route: prefix + route,
       title: route,
@@ -132,7 +132,10 @@ test('custom MCP guide sits after client-and-device in User guides sidebar', () 
     const guides = groups.find(g => g.text === (lang === 'zh' ? '使用指南' : 'User guides'));
     assert.deepEqual(
       guides.items.map(i => i.link),
-      [prefix + '/guide/client-and-device', prefix + '/guide/custom-mcp'],
+      [prefix + '/guide/getting-started'],
     );
+    const dev = groups.find(g => g.text === (lang === 'zh' ? '应用与固件开发' : 'App & Firmware Dev'));
+    assert.equal(dev.link, prefix + '/guide/develop');
+    assert.ok(dev.items.some(i => i.link === prefix + '/guide/custom-mcp' && !i.items));
   }
 });

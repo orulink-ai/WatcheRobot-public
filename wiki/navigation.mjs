@@ -1,19 +1,53 @@
 const groups = [
-  ['使用指南', 'User guides', ['/', '/guide/getting-started', '/products/watcherobot/device-guide', '/guide/stickers', '/guide/client-and-device', '/guide/custom-mcp', '/docs/flashing', '/docs/sd-card-assets', '/docs/action-test', '/guide/firmware-version-management']],
-  ['硬件专区', 'Hardware', ['/guide/reproduction', '/docs/pcb-fabrication', '/guide/assembly', '/hardware/']],
-  ['Python SDK', 'Python SDK', ['/docs/sdk', '/guide/create-with-agent', '/sdk/', '/products/watcherobot/capabilities', '/products/watcherobot/voice']],
-  ['C SDK（开发预览）', 'C SDK (Preview)', ['/docs/embedded-sdk']],
-  ['支持与贡献', 'Support and contribution', ['/products/watcherobot/community']],
+  ['使用指南', 'User guides', '/', [
+    '/guide/getting-started',
+    '/products/watcherobot/device-guide',
+    '/docs/action-test',
+  ]],
+  ['硬件与教程', 'Hardware & Tutorials', '/guide/reproduction', [
+    '/docs/pcb-fabrication',
+    '/guide/assembly',
+    '/guide/stickers',
+    '/docs/flashing',
+    '/docs/sd-card-assets',
+    '/hardware/',
+  ]],
+  ['应用与固件开发', 'App & Firmware Dev', '/guide/develop', [
+    ['Python SDK', 'Python SDK', '/sdk/', [
+      '/guide/create-with-agent',
+      '/docs/sdk',
+      '/products/watcherobot/capabilities',
+      '/products/watcherobot/voice',
+    ]],
+    '/guide/custom-mcp',
+    '/docs/embedded-sdk',
+  ]],
+  ['支持与贡献', 'Support and contribution', '/products/watcherobot/community', []],
 ];
+
+function buildEntries(entries, pages, lang) {
+  return entries.map(entry => {
+    if (typeof entry === 'string') {
+      const page = pages.get(lang === 'zh' ? entry : '/en' + entry);
+      return page ? {text: page.title, link: page.route} : null;
+    }
+    const [zh, en, link, children] = entry;
+    const target = link ? pages.get(lang === 'zh' ? link : '/en' + link) : null;
+    const items = buildEntries(children, pages, lang);
+    if (!target && !items.length) return null;
+    const node = {text: lang === 'zh' ? zh : en};
+    if (target) node.link = target.route;
+    if (items.length) {
+      node.collapsed = false;
+      node.items = items;
+    }
+    return node;
+  }).filter(Boolean);
+}
 
 // Older release tags may not contain the new guides. Do not publish dead navigation.
 export function buildSidebar(catalog, lang) {
   const pages = new Map(catalog.filter(page => page.lang === lang).map(page => [page.route, page]));
-  const items = groups.map(([zh, en, routes]) => ({
-    text: lang === 'zh' ? zh : en,
-    collapsed: false,
-    items: routes.map(route => pages.get(lang === 'zh' ? route : '/en' + route))
-      .filter(Boolean).map(page => ({text:page.title, link:page.route})),
-  })).filter(group => group.items.length);
+  const items = buildEntries(groups, pages, lang);
   return items.length ? [{text:'WatcheRobot', items}] : [];
 }

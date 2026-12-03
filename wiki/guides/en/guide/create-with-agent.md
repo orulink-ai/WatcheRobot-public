@@ -44,4 +44,4 @@ See the [Python SDK quick start](/en/docs/sdk) for connection. Check only what y
 
 [Capabilities and APIs](/en/products/watcherobot/capabilities) · [Voice applications](/en/products/watcherobot/voice) · [Community and support](/en/products/watcherobot/community)
 
-This guide creates computer-side Python apps. For device firmware, use the [C SDK preview](/en/docs/embedded-sdk).
+This guide creates computer-side Python apps. For Custom MCP or device firmware paths, see the [Development Overview](/en/guide/develop).

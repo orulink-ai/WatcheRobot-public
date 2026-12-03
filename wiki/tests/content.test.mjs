@@ -88,6 +88,50 @@ test('consolidated indexes become bilingual redirects rather than duplicate sear
   } finally { await rm(root, {recursive:true, force:true}); }
 });
 
+test('retired bilingual guides redirect to available sections without replacing historical pages', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'watche-retired-guides-'));
+  const output = join(root, 'out');
+  const guides = [
+    ['guide/client-and-device', 'products/watcherobot/device-guide', 'desktop'],
+    ['guide/firmware-version-management', 'troubleshooting/index', 'firmware-maintenance'],
+  ];
+  const writeGuide = async (locale, path, content) => {
+    const file = join(root, 'wiki/guides', locale, path + '.md');
+    await mkdir(join(file, '..'), {recursive:true});
+    await writeFile(file, content);
+  };
+  try {
+    for (const locale of ['', 'en']) {
+      for (const [, target, anchor] of guides) {
+        await writeGuide(locale, target, `# Destination\n## Section {#${anchor}}`);
+      }
+      await writeGuide(locale, 'guide/example', '[Old link](firmware-version-management.md?from=home#old)');
+    }
+    const catalog = await generate(root, output, 'review-ref');
+    for (const locale of ['', 'en']) {
+      const prefix = locale ? '/en/' : '/';
+      for (const [legacy, target, anchor] of guides) {
+        const destination = prefix + target.replace(/index$/, '') + '#' + anchor;
+        const oldRoute = prefix + legacy;
+        const redirect = await readFile(join(output, 'public', oldRoute + '.html'), 'utf8');
+        assert.ok(redirect.includes(`http-equiv="refresh" content="0;url=${destination}"`), redirect);
+        assert.ok(redirect.includes(`<a href="${destination}">`), redirect);
+        assert.match(redirect, /noindex/);
+        assert.ok(!catalog.some(page => page.route === oldRoute), oldRoute);
+      }
+      const linked = await readFile(join(output, prefix, 'guide/example.md'), 'utf8');
+      assert.equal(linked, `[Old link](${prefix}troubleshooting/?from=home#firmware-maintenance)`);
+    }
+
+    await writeGuide('', 'guide/client-and-device', '# Historical original');
+    await writeGuide('en', 'troubleshooting/index', '# Target without the required section');
+    const historical = await generate(root, output, 'historical-ref');
+    assert.ok(historical.some(page => page.route === '/guide/client-and-device'));
+    await assert.rejects(readFile(join(output, 'public/guide/client-and-device.html')), {code:'ENOENT'});
+    await assert.rejects(readFile(join(output, 'public/en/guide/firmware-version-management.html')), {code:'ENOENT'});
+  } finally { await rm(root, {recursive:true, force:true}); }
+});
+
 test('generation reads canonical source, copies assets and records source revision', async () => {
   const root = await mkdtemp(join(tmpdir(), 'watche-wiki-'));
   try {

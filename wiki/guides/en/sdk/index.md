@@ -2,14 +2,11 @@ English | [简体中文](../../sdk/index.md)
 
 # SDK and Applications
 
-The Python SDK runs on your computer and includes the Runtime/Daemon. It is separate from the [embedded hardware SDK](../../../../docs/embedded-sdk.md) compiled onto ESP32.
+The Python SDK runs on your computer and includes the Runtime/Daemon; see the [Development Overview](../guide/develop.md) to compare all development paths.
 
 ## Where to start
 
-Recommended: [create an app with an AI agent and Skill](../guide/create-with-agent.md). Let AI help with setup, templates and local checks, then confirm execution and test on hardware. For manual development, use the [SDK steps](../../../../docs/sdk.md). For interface details, explore:
-
-- [Robot capabilities](../products/watcherobot/capabilities.md): interfaces and limitations.
-- [Voice conversations](../products/watcherobot/voice.md): a customizable ASR → LLM → TTS application.
+Recommended: [create an app with an AI agent and Skill](../guide/create-with-agent.md). For manual setup or interface references, go to [SDK steps](../../../../docs/sdk.md), [Robot capabilities](../products/watcherobot/capabilities.md), or [Voice conversations](../products/watcherobot/voice.md).
 
 ## Three roles
 

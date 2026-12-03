@@ -36,13 +36,15 @@
 
 第三方 Application 可以安全忽略不支持的桌面业务帧，但不应要求 Daemon 绕过当前 Application 直达设备。
 
-## 固件维护失败
+<span id="固件维护失败"></span>
+
+## 固件维护失败 {#firmware-maintenance}
 
 - 保持供电，不要在写入过程中拔线；
 - 记录失败阶段、目标版本和客户端日志；
 - 如果固件包尚未下载或校验完成，请检查网络后重新下载，此时设备固件不会被改写；
 - 如果 USB 烧录已经开始，请重新连接 USB 并再次执行完整烧录；
-- 设备无法启动时使用[USB 有线救援](../guide/firmware-version-management.md#usb-有线救援)。
+- 设备无法启动时使用 [USB 完整烧录恢复](../../../docs/flashing_zh.md#full)。
 
 ## 提交问题前
 

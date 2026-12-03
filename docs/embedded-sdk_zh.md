@@ -4,14 +4,7 @@
 
 使用 C SDK 在 WatcheRobot 的 ESP32-S3 上开发设备端应用，控制屏幕、声音、相机、灯光和身体运动。
 
-## 选择开发路线
-
-| 你想做什么 | 从这里开始 |
-| --- | --- |
-| 在电脑上编写应用，控制现有机器人固件 | [Python SDK](sdk_zh.md) |
-| 在 ESP32-S3 上编写 C 应用，使用屏幕、声音、相机、灯光或运动 | [C SDK 中文首页](https://github.com/orulink-ai/WatcheRobot_c_sdk/blob/main/README_zh.md) |
-
-两条路线独立，使用 C SDK 不要求先安装 Python SDK 或 Runtime/Daemon。
+本路线独立构建设备端固件，不依赖电脑端 Python SDK 或 Runtime/Daemon；需要对比全部开发方式，请看[开发方式总览](../wiki/guides/guide/develop.md)。
 
 ## 开始使用
 

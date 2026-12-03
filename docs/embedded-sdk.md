@@ -4,14 +4,7 @@ English | [简体中文](embedded-sdk_zh.md)
 
 Use the C SDK to build applications on WatcheRobot’s ESP32-S3, working with the screen, audio, camera, lights and body movement.
 
-## Choose your development route
-
-| What you want to do | Start here |
-| --- | --- |
-| Write computer-side applications controlling existing robot firmware | [Python SDK](sdk.md) |
-| Write C applications on ESP32-S3 using the screen, audio, camera, lights or motion | [C SDK overview](https://github.com/orulink-ai/WatcheRobot_c_sdk/blob/main/README.md) |
-
-The routes are independent: the C SDK does not require installing the Python SDK or Runtime/Daemon first.
+This path builds standalone ESP32-S3 firmware without the Python SDK or Runtime/Daemon; to compare all development paths, see the [Development Overview](../wiki/guides/en/guide/develop.md).
 
 ## Get started
 

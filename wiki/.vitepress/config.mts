@@ -21,12 +21,22 @@ export default defineConfig({
   ],
   locales:{
     root:{label:'简体中文', lang:'zh-CN', title:'WatcheRobot 文档', themeConfig:{
-      nav:[{text:'快速开始', link:catalog.some(page => page.route === '/guide/getting-started') ? '/guide/getting-started' : '/'}, {text:'烧录与使用',link:'/docs/flashing'}, {text:'Python SDK',link:'/docs/sdk'}, {text:'硬件资料',link:'/hardware/'}],
+      nav:[
+        {text:'快速开始', link:catalog.some(page => page.route === '/guide/getting-started') ? '/guide/getting-started' : '/'},
+        {text:'硬件与教程', link:catalog.some(page => page.route === '/guide/reproduction') ? '/guide/reproduction' : '/docs/flashing'},
+        {text:'应用与固件开发', link:catalog.some(page => page.route === '/guide/develop') ? '/guide/develop' : '/docs/sdk'},
+        {text:'资源与下载', link:'/hardware/'},
+      ],
       sidebar:buildSidebar(catalog, 'zh'), outline:{level:[2,3],label:'本页内容'},
       footer:{message:'WatcheRobot 官方文档',copyright:'Copyright © 2026 Orulink AI'},
     }},
     en:{label:'English', lang:'en-US', link:'/en/', themeConfig:{
-      nav:[{text:'Get started',link:catalog.some(page => page.route === '/en/guide/getting-started') ? '/en/guide/getting-started' : '/en/'}, {text:'Flashing',link:'/en/docs/flashing'}, {text:'Python SDK',link:'/en/docs/sdk'}, {text:'Hardware',link:'/en/hardware/'}],
+      nav:[
+        {text:'Get started', link:catalog.some(page => page.route === '/en/guide/getting-started') ? '/en/guide/getting-started' : '/en/'},
+        {text:'Tutorials & Hardware', link:catalog.some(page => page.route === '/en/guide/reproduction') ? '/en/guide/reproduction' : '/en/docs/flashing'},
+        {text:'App & Firmware Dev', link:catalog.some(page => page.route === '/en/guide/develop') ? '/en/guide/develop' : '/en/docs/sdk'},
+        {text:'Downloads', link:'/en/hardware/'},
+      ],
       sidebar:buildSidebar(catalog, 'en'),
       footer:{message:'WatcheRobot official documentation',copyright:'Copyright © 2026 Orulink AI'},
     }},
