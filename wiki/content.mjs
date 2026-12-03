@@ -79,6 +79,12 @@ const consolidatedPages = [
   ['skills/watche-sd-card-write/SKILL', 'community', 'tools'],
 ];
 
+// These Wiki guides were removed. Keep their URLs without replacing pages in older snapshots.
+const retiredGuides = [
+  ['guide/client-and-device', 'products/watcherobot/device-guide', 'desktop'],
+  ['guide/firmware-version-management', 'troubleshooting/index', 'firmware-maintenance'],
+];
+
 export async function generate(sourceRoot, destination, ref = 'main') {
   const candidates = ['README.md', 'README_zh.md', 'CONTRIBUTING.md', 'CONTRIBUTING_zh.md', 'SECURITY.md', 'SECURITY_zh.md',
     // Older release trees may still contain the SDK snapshot; current trees use submodules.
@@ -93,6 +99,14 @@ export async function generate(sourceRoot, destination, ref = 'main') {
   for(const source of candidates) if(await exists(join(sourceRoot, source))) sources.push(source);
   const routes = new Map(sources.map(source => [source, routeFor(source)]));
   const redirects = new Map();
+  async function addRedirect(source, targetSource, anchor) {
+    if (!routes.has(targetSource)) return;
+    if (anchor && !(await readFile(join(sourceRoot, targetSource), 'utf8')).includes(`{#${anchor}}`)) return;
+    const target = routes.get(targetSource) + (anchor ? '#' + anchor : '');
+    if (!routes.has(source)) sources.push(source);
+    redirects.set(source, {route:routeFor(source), target});
+    routes.set(source, target);
+  }
   for (const suffix of ['_zh', '']) {
     for (const [page, hub, anchor] of consolidatedPages) {
       const source = page + suffix + '.md';
@@ -100,13 +114,14 @@ export async function generate(sourceRoot, destination, ref = 'main') {
         ? `wiki/guides/${suffix ? '' : 'en/'}products/watcherobot/community.md`
         : hub + suffix + '.md';
       // Emit compatibility redirects even after the old firmware sources are removed.
-      if ((routes.has(source) || page.startsWith('firmware/')) && routes.has(targetSource)
-          && (!anchor || (await readFile(join(sourceRoot, targetSource), 'utf8')).includes(`{#${anchor}}`))) {
-        const target = routes.get(targetSource) + (anchor ? '#' + anchor : '');
-        if (!sources.includes(source)) sources.push(source);
-        redirects.set(source, {route:routeFor(source), target});
-        routes.set(source, target);
+      if (routes.has(source) || page.startsWith('firmware/')) {
+        await addRedirect(source, targetSource, anchor);
       }
+    }
+    const guideRoot = suffix ? 'wiki/guides/' : 'wiki/guides/en/';
+    for (const [page, replacement, anchor] of retiredGuides) {
+      const source = guideRoot + page + '.md';
+      if (!routes.has(source)) await addRedirect(source, guideRoot + replacement + '.md', anchor);
     }
   }
   await rm(destination, {recursive:true, force:true});

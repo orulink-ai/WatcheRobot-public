@@ -36,7 +36,9 @@ A connected client does not imply that an Application is running. Confirm that t
 
 Third-party Applications may safely ignore unsupported desktop business frames, but must not require the Daemon to bypass the active Application and send them straight to the device.
 
-## Firmware maintenance failed
+<span id="firmware-maintenance-failed"></span>
+
+## Firmware maintenance failed {#firmware-maintenance}
 
 - Keep the robot powered during all writes.
 - Record the failed stage, target version, and client logs.

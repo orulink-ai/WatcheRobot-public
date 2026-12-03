@@ -36,7 +36,9 @@
 
 第三方 Application 可以安全忽略不支持的桌面业务帧，但不应要求 Daemon 绕过当前 Application 直达设备。
 
-## 固件维护失败
+<span id="固件维护失败"></span>
+
+## 固件维护失败 {#firmware-maintenance}
 
 - 保持供电，不要在写入过程中拔线；
 - 记录失败阶段、目标版本和客户端日志；
