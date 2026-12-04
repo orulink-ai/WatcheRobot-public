@@ -39,6 +39,9 @@ test('custom MCP developer guide is bilingual, covers shipped HTTP + native stdi
     assert.match(text, /\/downloads\/watche-custom-mcp\.zip/);
     assert.match(text, /\/downloads\/watche-custom-mcp\/SKILL\.md/);
     assert.ok(text.includes(lang === 'zh' ? 'AI 对话' : 'AI Chat'), `${path} missing AI conversation mode explanation`);
+    const setupPrereq = (text.split('{#desktop-setup}')[1]?.split('\n## ')[0] ?? '').split(/\n### (?:第 1 步|Step 1|1\.)/)[0];
+    assert.match(setupPrereq, /Desktop Link/, `${path} #desktop-setup prereq missing Desktop Link`);
+    assert.match(setupPrereq, /在线|online/i, `${path} #desktop-setup prereq missing online device check`);
 
     for (const token of [
       // Protocol versions (HTTP + stdio)

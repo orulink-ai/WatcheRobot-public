@@ -46,12 +46,12 @@ watcherobot firmware prepare ./build --cache-root ./fw-cache --mode full \
 # 2. 离线校验固件 ZIP（传入第 1 步返回的 package_path）
 watcherobot firmware check ./fw-cache/<sha256>.zip
 
-# 3. 发布版本化固件（版本不可覆写；发布后自动匿名回拉校验，再写入 publications/<sha256>.json）
+# 3. 上传发布版本化固件（会先在你的公开仓库/Dataset 发布制品，版本不可覆写；自动匿名回拉校验后再写入 publications/<sha256>.json）
 watcherobot firmware execute --action publish --provider gitee \
   --cache-root ./fw-cache --store-root ./fw-store \
   --request-json '{"package_path":"./fw-cache/<sha256>.zip"}'
 
-# 4. 提交固件清单 PR 到 firmware-list.json（publication_key 为 publish 返回的 64 位 SHA-256）
+# 4. 提交固件清单 PR 到 firmware-list.json（决定是否收录进应用与固件广场目录；publication_key 为 publish 返回的 64 位 SHA-256）
 watcherobot firmware execute --action submit --provider gitee \
   --cache-root ./fw-cache --store-root ./fw-store \
   --request-json '{"publication_key":"<64位sha256>"}'

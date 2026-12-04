@@ -11,7 +11,7 @@ WatcheRobot is a programmable desktop robot for desktop companionship, interacti
 - **Express**: animations, code-generated expressions, head pan and tilt, light colors and effects, sounds, and audio playback.
 - **Sense**: photos, microphone capture, back touch, screen taps, and roller input.
 - **Interact**: face tracking, recording, and real-time audio/video; voice conversations connect AI services through an application.
-- **Create**: build computer-side applications with the Python SDK, connect local or external tools via Custom MCP, explore device-side logic with the C SDK, or assemble your own robot from published files.
+- **Create**: build computer-side applications with the Python SDK, connect local or external tools via Custom MCP, explore device-side logic with the C SDK preview, or assemble your own robot from published files.
 
 [Explore all capabilities and APIs](wiki/guides/en/products/watcherobot/capabilities.md)
 
@@ -33,7 +33,7 @@ Already have a robot? Start by connecting and using it:
 | Create your first Python robot app | Recommended: [AI agent + Skill quick start](wiki/guides/en/guide/create-with-agent.md); [manual development](docs/sdk.md) |
 | Build a voice conversation app | [Voice conversations](wiki/guides/en/products/watcherobot/voice.md) |
 | Connect local or external tools via Custom MCP | [Custom MCP developer guide](wiki/guides/en/guide/custom-mcp.md) |
-| Write device-side programs | [Standalone C SDK](https://github.com/orulink-ai/WatcheRobot_c_sdk); [C SDK usage guide](docs/embedded-sdk.md) |
+| Write device-side programs | [Standalone C SDK (development preview)](https://github.com/orulink-ai/WatcheRobot_c_sdk); [C SDK usage guide](docs/embedded-sdk.md) |
 | Publish an app or firmware to the Store | [App & Firmware Store Publishing Guide](wiki/guides/en/guide/marketplace.md) |
 | Build, assemble, and flash your own robot | [DIY build guide](wiki/guides/en/guide/reproduction.md) · [Assembly](wiki/guides/en/guide/assembly.md) · [Stickers](wiki/guides/en/guide/stickers.md) |
 | Download hardware files, BOMs, firmware, and assets | [Resources and downloads](hardware/README.md) |
@@ -48,6 +48,6 @@ Already have a robot? Start by connecting and using it:
 
 ## Open source and licensing
 
-Published materials include hardware production files, mechanical models, the Python SDK, flashing tools, and documentation; see the [standalone C SDK](https://github.com/orulink-ai/WatcheRobot_c_sdk) docs for current source, examples, and usage. Official ESP32-S3 application, STM32, Himax, client, and server implementations are not published in this repository.
+Published materials include hardware production files, mechanical models, the Python SDK, flashing tools, and documentation; the [standalone C SDK](https://github.com/orulink-ai/WatcheRobot_c_sdk) is a development preview, with current source, examples and guides maintained in its own repository. Official ESP32-S3 application, STM32, Himax, client, and server implementations are not published in this repository.
 
 This repository uses [GPL-3.0](LICENSE). Subprojects and third-party components retain their own licenses.

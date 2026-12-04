@@ -26,7 +26,7 @@ test('product navigation groups user tasks and only links to available release c
   assert.deepEqual(buildSidebar([], 'zh'), []);
 });
 
-test('C SDK is separate from Python and HIL maintenance stays hidden', () => {
+test('C SDK preview is separate from Python and HIL maintenance stays hidden', () => {
   const visible = ['/docs/embedded-sdk'];
   const historical = ['/firmware/sdk/', '/firmware/sdk/docs/getting-started', '/firmware/sdk/docs/hardware-check'];
   for (const lang of ['zh', 'en']) {
@@ -143,15 +143,16 @@ test('App & Firmware Dev unifies Python SDK, Custom MCP, and C SDK under clickab
 
 test('marketplace guide is bilingual, Skill-led, and packages the store-publish Skill', async () => {
   const expectedAnchors = ['prepare', 'ai-upload', 'rules', 'manual-reference'];
-  for (const [path, switcher, heading, emailPattern] of [
-    ['wiki/guides/guide/marketplace.md', '[English](../en/guide/marketplace.md) | 简体中文', '# 应用与固件广场上传指南', /PR.*邮箱|邮箱通知/],
-    ['wiki/guides/en/guide/marketplace.md', 'English | [简体中文](../../guide/marketplace.md)', '# App & Firmware Store Publishing Guide', /email/i],
+  for (const [path, switcher, heading, emailPattern, publishScopePattern] of [
+    ['wiki/guides/guide/marketplace.md', '[English](../en/guide/marketplace.md) | 简体中文', '# 应用与固件广场上传指南', /PR.*邮箱|邮箱通知/, /公开.*(?:PR|审核|收录)/],
+    ['wiki/guides/en/guide/marketplace.md', 'English | [简体中文](../../guide/marketplace.md)', '# App & Firmware Store Publishing Guide', /email/i, /public.*(?:review|catalog|listed)/i],
   ]) {
     const content = await read(path);
     assert.match(content, /^---\r?\npageClass: agent-onboarding\r?\n---/, path);
     assert.ok(content.includes(switcher), path);
     assert.match(content, new RegExp(`^${heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'));
     assert.deepEqual([...content.matchAll(/^## .+\{#([^}]+)\}/gm)].map(m => m[1]), expectedAnchors, path);
+    assert.doesNotMatch(content, /同一个托管账号|same hosting account|same account and hosting provider/i, path);
     assert.match(content, /<MarketplacePrompt/);
     assert.match(content, /\/downloads\/watche-store-publish\.zip/);
     assert.match(content, /\/downloads\/watche-store-publish\/SKILL\.md/);
@@ -166,6 +167,7 @@ test('marketplace guide is bilingual, Skill-led, and packages the store-publish 
       assert.ok(rules.includes(reqToken), `${path} #rules missing ${reqToken}`);
     }
     assert.match(rules, emailPattern, path);
+    assert.match(rules, publishScopePattern, path);
   }
   const component = await read('wiki/.vitepress/theme/MarketplacePrompt.vue');
   assert.match(component, /window\.location\.origin/);
@@ -423,14 +425,17 @@ test('C SDK entry points use standalone source and current first-run instruction
     assert.match(guide, /examples\/hardware_check\/README/);
     assert.match(guide, /ACK\/DONE/);
     assert.doesNotMatch(guide, /\]\(\.\.\/firmware\/sdk\//);
-    assert.doesNotMatch(guide, /开发预览|Development Preview|development preview|C SDK \(Preview\)|C SDK preview/);
+    assert.match(guide, suffix === '_zh' ? /开发预览/ : /Development Preview/);
     const home = await read(`README${suffix}.md`);
     assert.match(home, /https:\/\/github\.com\/orulink-ai\/WatcheRobot_c_sdk/);
-    assert.doesNotMatch(home, /开发预览|Development Preview|development preview|C SDK \(Preview\)|C SDK preview/);
+    assert.match(home, suffix === '_zh' ? /开发预览/ : /development preview/);
   }
-  for (const path of ['wiki/guides/guide/develop.md', 'wiki/guides/en/guide/develop.md']) {
+  for (const [path, pattern] of [
+    ['wiki/guides/guide/develop.md', /开发预览/],
+    ['wiki/guides/en/guide/develop.md', /\(Preview\)/],
+  ]) {
     const dev = await read(path);
-    assert.doesNotMatch(dev, /开发预览|Development Preview|development preview|C SDK \(Preview\)|C SDK preview/, path);
+    assert.match(dev, pattern, path);
   }
 });
 

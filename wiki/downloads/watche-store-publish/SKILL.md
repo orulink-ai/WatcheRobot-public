@@ -14,7 +14,7 @@ description: 根据用户目标与所在地区，协助校验、打包并上传 
      - **中国内地**：使用 **`gitee`**（清单仓库 `orulink-sz/watcherobot-app-store`）；若尚未注册，提醒先注册 [Gitee](https://gitee.com/) 账号。
      - **海外**：使用 **`huggingface`**（清单仓库 `Orulink/watcherobot-app-store`）；若尚未注册，提醒先注册 [Hugging Face](https://huggingface.co/) 账号。
      - **通知邮箱提醒**：提醒用户确认该 Gitee / Hugging Face 账号已绑定可正常接收邮件的邮箱，审核结果会通过 PR 评论和绑定邮箱发送。
-   - **重要约束**：必须显式指定 `--provider`（不会自动按地区切换）；若软件应用依赖指定固件，**软件与固件必须托管在同一个 Provider 下**。
+   - **重要约束**：必须显式指定 `--provider`（不会自动按地区切换）；若软件应用依赖指定固件，**软件与固件必须在同一个托管平台（同在 `gitee` 或同在 `huggingface`）**，不要求使用同一个账号，只要该平台清单中已合入且未撤回对应固件版本即可。
    - 确认本次上传目标：
      - **(A) 软件应用**：根目录含 `app.json` + `app.py` 的桌面 Python 应用
      - **(B) 固件应用**：ESP32-S3（ESP-IDF `build/` 或构建压缩包），**必须打包为 `--mode full` 完整安装包**
@@ -29,7 +29,7 @@ description: 根据用户目标与所在地区，协助校验、打包并上传 
    - 软件应用：核对 `app.json`（`schema_version: 2` 或 `3`、`supported_host_platforms` 仅限 `windows`/`macos`、非空 `description` 与 `author`、`dependencies` 无 URL/本地路径覆盖 `watcherobot`、无符号链接），运行 `watcherobot app check .`。
    - 固件应用：核对 `chip: "esp32s3"`、`version` 为三段整数 `v?X.Y.Z`（无预发布后缀），运行 `watcherobot firmware prepare <source> --cache-root <dir> --mode full ...` 与 `watcherobot firmware check <package_path>`。
 4. **执行发布或提交 PR 前，必须先征得用户明确同意。**
-   - `publish`、`submit` 和 `withdraw` 都会创建公开仓库记录或向广场清单仓库提交公开 PR；在本地校验通过后，向用户汇报检查结果、目标 `--provider`、目标仓库与版本号，**确认后再执行**。
+   - `publish` 会先在用户自己的托管仓库或数据集**公开上传制品**，而 `submit` 会向广场清单仓库提交**公开审核 PR**（由维护者审核是否收录进应用与固件广场目录）；`withdraw` 也会提交清单 PR。在本地校验通过后，向用户汇报检查结果、目标 `--provider`、目标仓库与版本号，**确认后再执行**。
    - 若尚未登录目标平台，先执行 `watcherobot app login --provider <gitee|huggingface>`。
 5. **交付结果与后续状态。**
    - 明确给出已生成的仓库地址、不可变版本号 / 40 位 commit SHA / `publication_key` 或清单 PR 链接，并告知用户审核通过/合入或修改建议会通过 Hugging Face / Gitee PR 与账号绑定邮箱通知。

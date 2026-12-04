@@ -41,7 +41,7 @@
 - **本地 & 上架必填**：`schema_version`、`id`（1–64 字符 `^[a-z0-9][a-z0-9._-]{0,63}$`）、`name`、`version`（3 段语义化版本）、`requires_watcherobot`（PEP 440 范围，需覆盖当前 SDK）、`dependencies`、`supported_host_platforms`。
 - **`submit` 必填（本地调试可选）**：非空 `description` 与 `author`。
 - **可选字段**：`icon`（应用根目录内的相对常规文件路径，推荐 `icon.svg`，缺省回退默认图标）、`requires_firmware`（详见 [linked-updates.md](linked-updates.md)）。
-- **展示素材与审核通知**：提交前在 `README.md` 写明功能亮点、使用步骤与效果截图；`submit` 会向 Gitee / Hugging Face 清单仓库发起公开 PR，审核通过合入或退回修改意见会通过 PR 评论和账号绑定邮箱发送通知。
+- **展示素材与审核通知**：提交前在 `README.md` 写明功能亮点、使用步骤与效果截图；`publish` 会先在你的公开仓库发布代码快照，`submit` 则向 Gitee / Hugging Face 清单仓库发起公开 PR（由维护者审核是否收录进广场目录），审核通过合入或退回修改意见会通过 PR 评论和账号绑定邮箱发送通知。
 
 ## 4. 四步命令流程
 

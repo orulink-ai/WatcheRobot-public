@@ -3,7 +3,7 @@
 ## 1. 本地自测与导入 Watcher Desktop
 
 - **本地 `stdio` 自测**：通过 `printf ... | python -u /path/to/server.py` 依次发送 `initialize`、`notifications/initialized`、`tools/list`、`tools/call`，确认 `stdout` 仅输出 3 行紧凑 JSON 且诊断都在 `stderr`。
-- **Watcher Desktop 导入并接入 AI 对话模式**：确认电脑与机器人登录**同一 WatcheRobot 账号**且位于**同一局域网**，打开 **AI 工具** → **添加 MCP**，粘贴 `mcp.json`（或填 `stdio` 表单 / Streamable HTTP URL + Bearer Token）→ 点击**验证并添加** → 点击**同步工具**直到顶部状态变为**已同步到云端**。机器人内置的 **AI 对话模式**会在空闲时自动刷新工具目录（或退出重进 **AI 对话**立即生效），随后直接在 **AI 对话模式**中开口触发工具即可完成验收。
+- **Watcher Desktop 导入并接入 AI 对话模式**：先确认已完成 **Desktop Link 配对且设备在线**、电脑与机器人登录**同一 WatcheRobot 账号**并位于**同一局域网**；再打开 **AI 工具** → **添加 MCP**，粘贴 `mcp.json`（或填 `stdio` 表单 / Streamable HTTP URL + Bearer Token）→ 点击**验证并添加** → 点击**同步工具**直到顶部状态变为**已同步到云端**。机器人内置的 **AI 对话模式**会在空闲时自动刷新工具目录（或退出重进 **AI 对话**立即生效），随后直接在 **AI 对话模式**中开口触发工具即可完成验收。
 - **5 个内置精选社区预设**：`Filesystem`（`npx`）、`Fetch`（`uvx`）、`Memory`（`npx`）、`Time`（`uvx`）、`GitHub`（`npx`），全部启用共 **22 个**默认工具（在 **25 个**预算内）。
 
 ## 2. 如何分享给他人（无专用 MCP 商店 CLI）

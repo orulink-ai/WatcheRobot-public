@@ -27,7 +27,7 @@ description: 根据用户需求，开发、调试并验证适配 WatcheRobot 的
    - `stdio` 服务：通过管道依次发送 `initialize`、`notifications/initialized`、`tools/list`、`tools/call`，确认 `stdout` 仅输出合法紧凑 JSON。
    - Streamable HTTP 服务：使用 `curl` 依次验证 `2xx` 响应（禁止 `301`/`302`/`307`/`308` 重定向）、`Content-Type`（`application/json` 或 `text/event-stream`）与 10 秒内返回结果。
 5. **交付配置与分享指南。**
-   - 输出可直接粘贴到 **Watcher Desktop → AI 工具 → 添加 MCP** 的 `mcp.json`（或 Streamable HTTP URL + Bearer Token 说明），并提醒用户保持电脑端与机器人登录**同一 WatcheRobot 账号**且处于**同一局域网**；依次点击**验证并添加**、**同步工具**直到状态变为**已同步到云端**（机器人空闲时会自动刷新，或重新进入 **AI 对话模式**即可生效），随后在 **AI 对话模式**中直接向机器人提问验证调用。
+   - 输出可直接粘贴到 **Watcher Desktop → AI 工具 → 添加 MCP** 的 `mcp.json`（或 Streamable HTTP URL + Bearer Token 说明），并提醒用户在操作前先确认已完成 **Desktop Link 配对且设备在线**、电脑与机器人登录**同一 WatcheRobot 账号**且处于**同一局域网**；随后依次点击**验证并添加**、**同步工具**直到状态变为**已同步到云端**（机器人空闲时会自动刷新，或重新进入 **AI 对话模式**即可生效），在 **AI 对话模式**中直接向机器人提问验证调用。
    - 若用户需要分享给其他人，说明可打包发布为 npm（`npx`）/ PyPI（`uvx`）包、部署带鉴权的远程 Streamable HTTP 端点，或提供带 `mcp.json` 模板的 Git 仓库（注意：WatcheRobot 应用与固件广场目前仅收录桌面 Python 应用与固件包，不收录 MCP）。
 
 ## 安全边界

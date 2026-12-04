@@ -68,9 +68,9 @@ WatcheRobot 提供**三条独立的应用与固件开发路线**，按你的开�
 <div class="dev-path-card">
 <div class="dev-path-head">
 
-### 3. C SDK {#path-c-sdk}
+### 3. C SDK（开发预览） {#path-c-sdk}
 
-<p class="dev-path-badge">硬件与嵌入式</p>
+<p class="dev-path-badge">开发预览 / 硬件与嵌入式</p>
 </div>
 
 基于 ESP-IDF 在 WatcheRobot 的 ESP32-S3 上直接开发 C/C++ 设备端固件，独立掌控底层外设与实时调度。
@@ -96,7 +96,7 @@ WatcheRobot 提供**三条独立的应用与固件开发路线**，按你的开�
 
 ## 适配人群与路线对照表 {#comparison}
 
-| 对比维度 | 1. Python SDK（推荐新手） | 2. 自定义 MCP 接入 | 3. C SDK |
+| 对比维度 | 1. Python SDK（推荐新手） | 2. 自定义 MCP 接入 | 3. C SDK（开发预览） |
 | --- | --- | --- | --- |
 | **适配人群** | 新手小白、创客及希望快速做出独立桌面互动应用的 Python 开发者 | 已有脚本、AI 工作流或内部接口，想直接扩展机器人内置 AI 对话能力的开发者 | 熟悉 ESP32-S3、ESP-IDF 与 C/C++，希望深入底层硬件开发的嵌入式开发者 |
 | **是否支持 AI Skill 辅助** | 支持（复制一句提示词即可由 AI 协助生成并检查代码） | 支持（复制一句提示词即可生成自定义服务与配置） | 不涉及（按官方 ESP-IDF 手动编译与烧录流程开发） |
@@ -169,7 +169,7 @@ WatcheRobot 提供**三条独立的应用与固件开发路线**，按你的开�
 <div class="dev-flow-row">
 <div class="dev-flow-head">
 
-3. C SDK（嵌入式硬件）
+3. C SDK（开发预览）
 
 [查看嵌入式 C SDK 文档 →](../../../docs/embedded-sdk_zh.md)
 </div>

@@ -22,7 +22,7 @@ WatcheRobot 出厂自带嵌入式的**AI 对话模式（AI Chat）**——设备
 本地自定义 MCP 服务（原生受管 stdio 子进程 或 Streamable HTTP）
     ↕  换行分隔 JSON-RPC 2.0 (stdin/stdout) 或 HTTP / HTTPS (JSON-RPC 2.0)
 Watcher Desktop（AI 工具管理 + 混合 Tool Search 路由 + 局域网 TLS 代理）
-    ↕  局域网加密 RPC（同账号同局域网配对）
+    ↕  局域网加密 RPC（同账号同局域网，已通过 Desktop Link 配对）
 WatcheRobot（ESP32 工具目录代理）
     ↕  机器人内置 AI 对话模式（AI Chat）
 云端对话模型（直接调用高频工具，或按需检索并调用长尾工具）
@@ -35,7 +35,7 @@ WatcheRobot（ESP32 工具目录代理）
 
 ## 02 · 使用：3 步在 Watcher Desktop 中接入 {#desktop-setup}
 
-开始前请先按[快速开始](./getting-started.md)完成机器人配网，确保**电脑端的 Watcher Desktop 与机器人登录同一个 WatcheRobot 账号、处在同一局域网下**，且 Watcher Desktop 保持运行。若需使用社区预设，请确认电脑已安装 Node.js 或 uv（可在桌面端 **AI 工具**页查看运行时预检状态）。
+开始前请先按[快速开始](./getting-started.md)完成机器人配网和 **Desktop Link** 配对并确认设备在线，确保**电脑端的 Watcher Desktop 与机器人登录同一个 WatcheRobot 账号、处在同一局域网下**，且 Watcher Desktop 保持运行。若需使用社区预设，请确认电脑已安装 Node.js 或 uv（可在桌面端 **AI 工具**页查看运行时预检状态）。
 
 1. **添加 MCP 服务**：打开 Watcher Desktop 的 **AI 工具**页面，按你的来源任选一种方式：
    - **最快（零代码）**：在发现列表一键安装内置社区预设，按提示填写允许访问的目录或令牌，在安全确认弹窗勾选确认即可。

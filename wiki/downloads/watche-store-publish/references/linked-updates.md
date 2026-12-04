@@ -22,9 +22,9 @@
 
 ## 2. 同平台合入门禁（Hard Gate）
 
-执行 `watcherobot app submit` 时，校验器会读取**同一 `--provider`** 已合入的 `firmware-list.json`：
+执行 `watcherobot app submit` 时，校验器会读取**同一 `--provider`（同一托管平台：`gitee` 或 `huggingface`）**已合入的 `firmware-list.json`：
 - 必须存在一条**未撤回（`withdrawn != true`）**的记录同时匹配 `firmware_id`、`version == recommended_version` 且落入 `version_spec` 范围内。
-- 若关联固件尚未合入、位于另一个 Provider、或已被标记 `withdrawn: true`，`app submit` 会直接失败拦截。
+- **不要求同一个账号**：只要托管在同一个平台且固件已收录进该平台的 `firmware-list.json`（无论是你自己发布的、官方固件，还是其他作者发布的固件），即可被软件应用引用；若位于另一个平台、尚未合入或已被标记 `withdrawn: true`，`app submit` 会直接失败拦截。
 
 ## 3. 三种更新场景的标准操作顺序
 

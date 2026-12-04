@@ -22,7 +22,7 @@ Whether you enable ready-made community presets or write your own local script, 
 Local custom MCP server (native managed stdio subprocess or Streamable HTTP)
     ↕  Newline-delimited JSON-RPC 2.0 (stdin/stdout) or HTTP / HTTPS (JSON-RPC 2.0)
 Watcher Desktop (AI Tools manager + Hybrid Tool Search routing + LAN TLS proxy)
-    ↕  Encrypted LAN RPC (same account on same LAN)
+    ↕  Encrypted LAN RPC (paired via Desktop Link, same account on same LAN)
 WatcheRobot (ESP32 tool catalog proxy)
     ↕  Built-in AI Chat mode
 Cloud model (direct fast-path calls or on-demand search & invoke)
@@ -35,7 +35,7 @@ Cloud model (direct fast-path calls or on-demand search & invoke)
 
 ## 02 · Use: 3-step setup in Watcher Desktop {#desktop-setup}
 
-Before starting, follow [Getting started](getting-started.md) to connect WatcheRobot to Wi-Fi, make sure **Watcher Desktop and your robot are signed into the same WatcheRobot account on the same LAN**, and keep Watcher Desktop running. If you plan to use `npx` or `uvx` community presets, install Node.js or uv first (Watcher Desktop shows live runtime preflight status on the **AI Tools** page).
+Before starting, follow [Getting started](getting-started.md) to connect WatcheRobot to Wi-Fi, **complete Desktop Link pairing and confirm the robot is online**, make sure **Watcher Desktop and your robot are signed into the same WatcheRobot account on the same LAN**, and keep Watcher Desktop running. If you plan to use `npx` or `uvx` community presets, install Node.js or uv first (Watcher Desktop shows live runtime preflight status on the **AI Tools** page).
 
 1. **Add an MCP server:** Open **AI Tools** in Watcher Desktop and choose one of three options:
    - **Fastest (zero code):** Pick a built-in community preset from Discover, fill in any guided field (such as an allowed folder or token), and approve the security consent prompt.

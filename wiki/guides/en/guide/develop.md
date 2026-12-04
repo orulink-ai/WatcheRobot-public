@@ -68,9 +68,9 @@ Plug local scripts, files, or private APIs directly into WatcheRobot's **built-i
 <div class="dev-path-card">
 <div class="dev-path-head">
 
-### 3. C SDK {#path-c-sdk}
+### 3. C SDK (Preview) {#path-c-sdk}
 
-<p class="dev-path-badge">Hardware & embedded</p>
+<p class="dev-path-badge">Preview / Hardware & embedded</p>
 </div>
 
 Develop C/C++ device-side firmware directly on WatcheRobot's ESP32-S3 with ESP-IDF for standalone peripheral and scheduling control.
@@ -96,7 +96,7 @@ Develop C/C++ device-side firmware directly on WatcheRobot's ESP32-S3 with ESP-I
 
 ## Audience & Path Comparison {#comparison}
 
-| Dimension | 1. Python SDK (Recommended) | 2. Custom MCP integration | 3. C SDK |
+| Dimension | 1. Python SDK (Recommended) | 2. Custom MCP integration | 3. C SDK (Preview) |
 | --- | --- | --- | --- |
 | **Audience** | Beginners, makers, and Python developers building standalone interactive desktop apps | Developers with existing scripts, AI workflows, or private APIs extending built-in AI Chat | Embedded engineers familiar with ESP32-S3, ESP-IDF, and C/C++ |
 | **AI Skill Support** | Supported (copy one prompt to let an AI agent generate and check code) | Supported (copy one prompt to build custom servers and config snippets) | Manual workflow (standard ESP-IDF build and flash process) |
@@ -169,7 +169,7 @@ Click Sync tools until synced to the cloud, then talk to the robot in AI Chat mo
 <div class="dev-flow-row">
 <div class="dev-flow-head">
 
-3. C SDK (Embedded)
+3. C SDK (Preview)
 
 [Open Embedded C SDK docs →](../../../../docs/embedded-sdk.md)
 </div>

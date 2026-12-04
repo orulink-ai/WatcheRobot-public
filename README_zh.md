@@ -11,7 +11,7 @@ WatcheRobot 是一款可编程的桌面机器人，面向桌面陪伴、互动�
 - **表达**：屏幕动画与代码表情、头部水平转动与俯仰、灯色与灯效、音效与音频播放。
 - **感知**：拍照、麦克风采集、背部触摸、屏幕点击和滚轮输入。
 - **互动**：人脸跟随、录音录像、实时音视频；语音对话通过应用接入 AI 服务。
-- **创造**：用 Python SDK 编写电脑端应用、通过自定义 MCP 为机器人接入本地或外部工具、用 C SDK 探索设备端逻辑，或按公开资料自行制作整机。
+- **创造**：用 Python SDK 编写电脑端应用、通过自定义 MCP 为机器人接入本地或外部工具、用 C SDK 开发预览探索设备端逻辑，或按公开资料自行制作整机。
 
 [查看全部功能与 API](wiki/guides/products/watcherobot/capabilities.md)
 
@@ -33,7 +33,7 @@ WatcheRobot 是一款可编程的桌面机器人，面向桌面陪伴、互动�
 | 用 Python 创建第一个机器人应用 | 推荐 [AI Agent + Skill 快速开始](wiki/guides/guide/create-with-agent.md)；[手动开发](docs/sdk_zh.md) |
 | 搭建语音对话应用 | [快速创建语音对话](wiki/guides/products/watcherobot/voice.md) |
 | 通过自定义 MCP 接入外部或本地工具 | [自定义 MCP 开发与接入指南](wiki/guides/guide/custom-mcp.md) |
-| 编写设备端程序 | [C SDK 独立仓库](https://github.com/orulink-ai/WatcheRobot_c_sdk)；[C SDK 使用指引](docs/embedded-sdk_zh.md) |
+| 编写设备端程序 | [C SDK 独立仓库（开发预览）](https://github.com/orulink-ai/WatcheRobot_c_sdk)；[C SDK 使用指引](docs/embedded-sdk_zh.md) |
 | 发布应用或固件到应用广场 | [应用与固件广场上传指南](wiki/guides/guide/marketplace.md) |
 | 自己制作、拼装与刷写机器人 | [复现指引](wiki/guides/guide/reproduction.md) · [整机拼装](wiki/guides/guide/assembly.md) · [贴纸教程](wiki/guides/guide/stickers.md) |
 | 下载硬件、BOM、固件和资源 | [资源与下载](hardware/README_zh.md) |
@@ -48,6 +48,6 @@ WatcheRobot 是一款可编程的桌面机器人，面向桌面陪伴、互动�
 
 ## 开源与许可
 
-公开内容包括硬件生产资料、机械模型、Python SDK、烧录工具及文档；[C SDK](https://github.com/orulink-ai/WatcheRobot_c_sdk) 的源码、示例与使用说明见 SDK 文档。官方 ESP32-S3 应用、STM32、Himax、客户端和服务端实现不在本仓库公开。
+公开内容包括硬件生产资料、机械模型、Python SDK、烧录工具及文档；[C SDK](https://github.com/orulink-ai/WatcheRobot_c_sdk) 为开发预览，源码、示例与使用说明见 SDK 文档。官方 ESP32-S3 应用、STM32、Himax、客户端和服务端实现不在本仓库公开。
 
 本仓库使用 [GPL-3.0](LICENSE)，子项目和第三方组件以各自许可证为准。

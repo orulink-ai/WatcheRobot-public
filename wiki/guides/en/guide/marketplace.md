@@ -13,7 +13,7 @@ Ready to share your desktop Python app or ESP32-S3 firmware on the **WatcheRobot
 ::: tip Register the right hosting account for your region
 - **Mainland China:** Register a **[Gitee](https://gitee.com/)** account and select Gitee when publishing.
 - **Overseas:** Register a **[Hugging Face](https://huggingface.co/)** account and select Hugging Face when publishing.
-- **Linked app + firmware releases:** When a software app depends on custom firmware, **both must use the same account and hosting provider**.
+- **Linked app + firmware releases:** When a software app depends on firmware, **both only need to be on the same hosting platform** (both on Gitee or both on Hugging Face)—they do **not** need to be under the same account (for example, an app can depend on official or another author's listed firmware on that platform).
 - **Check your notification email:** Submitting opens a public review PR, and approvals, merges, or revision requests are sent via platform updates and **your account's registered email**, so make sure that inbox is reachable.
 :::
 
@@ -40,26 +40,26 @@ You can also <a href="/downloads/watche-store-publish/SKILL.md" download>view SK
 - **Supported platforms & runtime:** Supports **Windows** and **macOS** desktop hosts only (Linux is not supported), running Python 3.10–3.12.
 - **Package size & contents:** Must include the manifest (`app.json`) and entry script (`app.py`), stay within 1,000 files and 100 MB, and contain no symlinks or secret config files.
 - **Dependencies & metadata:** Declare all third-party packages inside the app manifest, fill in a description and author name before submitting, and never bundle firmware archives inside the software folder.
-- **Basic flow:** Validate locally → sign in and upload a source snapshot → submit for Store review.
+- **Basic flow:** Validate locally → sign in and publish the artifact (made public in your hosting repo first) → submit a PR to review listing in the Store catalog.
 
 ### Firmware App Upload Requirements {#firmware-rules}
 
 - **Hardware & flashing:** Supports **ESP32-S3** chips only (standard WatcheRobot uses 32 MB flash), with compatible models and hardware revisions declared; community uploads flash over computer USB only (no OTA).
 - **Complete firmware package:** Must be packaged as a full installation archive containing the bootloader, partition table, and main application (within 100 MB, with no extra files or scripts).
 - **Versioning rules:** Use a three-number version (such as 0.1.0, without prerelease tags); published versions cannot be overwritten, so always bump the version after edits.
-- **Basic flow:** Package and validate offline → upload the versioned archive → submit for Store review.
+- **Basic flow:** Package and validate offline → publish the versioned archive (made public in your hosting repo/dataset first) → submit a PR to review listing in the Store catalog.
 
 ### Linked Software + Firmware Updates {#linked-rules}
 
 - **Software-only updates, or backward-compatible firmware patches:** Bump the version and submit independently.
-- **When software requires new firmware, or replaces removed firmware:** **upload and submit the firmware first and wait for Store review to merge it**, then submit the linked software app on the exact same platform (both on Gitee or both on Hugging Face).
+- **When software requires new firmware, or replaces removed firmware:** **upload and submit the firmware first and wait for Store review to merge it**, then submit the linked software app on the same hosting platform (both on Gitee or both on Hugging Face—not necessarily the same account).
 
 ### Naming, Icons, Showcase Assets & Review Notifications {#asset-rules}
 
 - **Naming:** Use lowercase letters, digits, dots, hyphens, or underscores (1–64 characters) for the unique ID, choose a display name that clearly describes what it does, and let the publishing tool create the hosting repository with its standard prefix.
 - **Icons:** Software apps can place an icon file in the project root (`icon.svg` is recommended; otherwise the default official icon is used). Firmware packages can embed a small inline icon (up to 16 KB) in their manifest.
 - **Showcase assets:** Provide a clear summary and author name before submitting, and document key features, usage steps, and screenshots in `README.md` so users and reviewers can preview your release easily.
-- **PR review & email notifications:** Submitting opens a public PR against the Hugging Face or Gitee Store catalog repository. When maintainers approve and merge the PR—or leave revision feedback—notifications are sent via **PR comments and your account's registered email**.
+- **Artifact visibility vs. PR review & email notifications:** **Publishing** makes the artifact public in your own hosting repository or dataset first, while the subsequent public PR **review decides whether it gets listed in the Store catalog**. When maintainers approve and merge the PR—or leave revision feedback—notifications are sent via **PR comments and your account's registered email**.
 
 ## 04 · Manual CLI & schema reference (optional) {#manual-reference}
 
