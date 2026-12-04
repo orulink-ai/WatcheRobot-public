@@ -128,9 +128,11 @@ export async function generate(sourceRoot, destination, ref = 'main') {
   await mkdir(join(destination, 'public'), {recursive:true});
   try { await cp(join(sourceRoot, 'wiki/downloads'), join(destination, 'public/downloads'), {recursive:true}); }
   catch(error) { if(error.code !== 'ENOENT') throw error; }
-  const skillDir = join(destination, 'public/downloads/watche-robot-app');
-  if (await exists(join(skillDir, 'SKILL.md'))) {
-    await promisify(execFile)(process.env.PYTHON ?? 'python3', [join(root, 'wiki/package_skill.py'), skillDir, join(destination, 'public/downloads/watche-robot-app.zip')]);
+  for (const skill of ['watche-robot-app', 'watche-store-publish', 'watche-custom-mcp']) {
+    const skillDir = join(destination, 'public/downloads', skill);
+    if (await exists(join(skillDir, 'SKILL.md'))) {
+      await promisify(execFile)(process.env.PYTHON ?? 'python3', [join(root, 'wiki/package_skill.py'), skillDir, join(destination, 'public/downloads', `${skill}.zip`)]);
+    }
   }
   const catalog = [];
   for(const source of sources) {
