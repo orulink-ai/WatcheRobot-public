@@ -17,6 +17,7 @@
 - **自动忽略项**：`.git`、`.hg`、`.svn`、`.venv`、`venv`、`env`、`__pycache__`、`.pytest_cache`、`.mypy_cache`、`.ruff_cache`、`build`、`dist`、`*.egg-info`、`.DS_Store`、`Thumbs.db`、`pyvenv.cfg`、`.pyc`/`.pyo`/`.pth`、`.env` / `.env.*`（`.env.example` 除外）以及 `.watcherignore` 匹配文件。
 - **禁止符号链接**：目录内若存在 symlink，将直接触发 `app_content_forbidden` 校验失败。
 - **依赖安装规则**：运行时**仅从 `app.json.dependencies` 安装**（PEP 508 字符串数组），忽略 `requirements.txt` 与 `pyproject.toml`；禁止通过 URL 或本地路径覆盖 `watcherobot` 包。
+- **自定义 UI 自启规则**：Watcher Desktop 与 SDK **不会自动创建或弹出自定义界面**。若 Python 应用包含本地 Web UI（如监听 `127.0.0.1`）或桌面窗口，应在服务/窗口绑定就绪后由应用自行打开（例如使用 `webbrowser.open`，确保不阻塞 `shutdown_requested` 且不影响离线 `watcherobot app check`），并在退出时干净关闭。
 - 上传 Hugging Face 时，工具会在远端副本的 `README.md` 注入 `sdk: static`（不改写本地文件）。
 
 ## 3. `app.json` 字段规范

@@ -40,6 +40,7 @@ You can also <a href="/downloads/watche-store-publish/SKILL.md" download>view SK
 - **Supported platforms & runtime:** Supports **Windows** and **macOS** desktop hosts only (Linux is not supported), running Python 3.10–3.12.
 - **Package size & contents:** Must include the manifest (`app.json`) and entry script (`app.py`), stay within 1,000 files and 100 MB, and contain no symlinks or secret config files.
 - **Dependencies & metadata:** Declare all third-party packages inside the app manifest, fill in a description and author name before submitting, and never bundle firmware archives inside the software folder.
+- **Open custom UIs yourself:** Watcher Desktop and the SDK do not create or pop open custom app interfaces for you; if your app provides a local web page or desktop window, make it open it automatically once startup is ready and shut down cleanly on exit.
 - **Basic flow:** Validate locally → sign in and publish the artifact (made public in your hosting repo first) → submit a PR to review listing in the Store catalog.
 
 ### Firmware App Upload Requirements {#firmware-rules}

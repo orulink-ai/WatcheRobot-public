@@ -138,14 +138,20 @@ test('App & Firmware Dev unifies Python SDK, Custom MCP, and C SDK under clickab
     assert.match(hub, /custom-mcp\.md/);
     assert.match(hub, /embedded-sdk(?:_zh)?\.md/);
     assert.match(hub, /marketplace\.md/);
+    const comparison = hub.split('{#comparison}')[1]?.split('\n## ')[0] ?? '';
+    assert.match(comparison, /Desktop Link/, `${path} #comparison missing Desktop Link`);
+    assert.match(comparison, /在线|online/i, `${path} #comparison missing online check`);
+    const visualGuide = hub.split('{#visual-guide}')[1]?.split('\n## ')[0] ?? '';
+    assert.match(visualGuide, /Desktop Link/, `${path} #visual-guide missing Desktop Link`);
+    assert.match(visualGuide, /在线|online/i, `${path} #visual-guide missing online check`);
   }
 });
 
 test('marketplace guide is bilingual, Skill-led, and packages the store-publish Skill', async () => {
   const expectedAnchors = ['prepare', 'ai-upload', 'rules', 'manual-reference'];
-  for (const [path, switcher, heading, emailPattern, publishScopePattern] of [
-    ['wiki/guides/guide/marketplace.md', '[English](../en/guide/marketplace.md) | 简体中文', '# 应用与固件广场上传指南', /PR.*邮箱|邮箱通知/, /公开.*(?:PR|审核|收录)/],
-    ['wiki/guides/en/guide/marketplace.md', 'English | [简体中文](../../guide/marketplace.md)', '# App & Firmware Store Publishing Guide', /email/i, /public.*(?:review|catalog|listed)/i],
+  for (const [path, switcher, heading, emailPattern, publishScopePattern, uiPattern] of [
+    ['wiki/guides/guide/marketplace.md', '[English](../en/guide/marketplace.md) | 简体中文', '# 应用与固件广场上传指南', /PR.*邮箱|邮箱通知/, /公开.*(?:PR|审核|收录)/, /自动打开|自行打开/],
+    ['wiki/guides/en/guide/marketplace.md', 'English | [简体中文](../../guide/marketplace.md)', '# App & Firmware Store Publishing Guide', /email/i, /public.*(?:review|catalog|listed)/i, /open its own|automatically/i],
   ]) {
     const content = await read(path);
     assert.match(content, /^---\r?\npageClass: agent-onboarding\r?\n---/, path);
@@ -166,6 +172,8 @@ test('marketplace guide is bilingual, Skill-led, and packages the store-publish 
     for (const reqToken of ['{#software-rules}', '{#firmware-rules}', '{#linked-rules}', '{#asset-rules}', 'Windows', 'macOS', 'ESP32-S3', '1,000', '100 MB', 'icon.svg', 'README.md']) {
       assert.ok(rules.includes(reqToken), `${path} #rules missing ${reqToken}`);
     }
+    const softwareRules = rules.split('{#software-rules}')[1]?.split('\n### ')[0] ?? '';
+    assert.match(softwareRules, uiPattern, path);
     assert.match(rules, emailPattern, path);
     assert.match(rules, publishScopePattern, path);
   }
