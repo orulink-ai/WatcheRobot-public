@@ -21,6 +21,7 @@ const groups = [
     ]],
     '/guide/custom-mcp',
     '/docs/embedded-sdk',
+    '/guide/marketplace',
   ]],
   ['支持与贡献', 'Support and contribution', '/products/watcherobot/community', []],
 ];

@@ -1,25 +1,48 @@
+---
+pageClass: agent-onboarding
+---
+
 [English](../en/guide/custom-mcp.md) | 简体中文
 
 # 自定义 MCP 开发与接入指南
 
-通过 Watcher Desktop 的**自定义 MCP**能力，你可以把电脑上的脚本、命令行工具、私有接口或社区 **Model Context Protocol（MCP）**服务直接接入已配对的 WatcheRobot。机器人的 AI 运行时会在需要时自动发现并调用这些桌面工具，无需修改云端后台技能或改写 ESP32 固件。
+WatcheRobot 出厂自带嵌入式的**AI 对话模式（AI Chat）**——设备连上 Wi-Fi 并激活后，你无需连接电脑就能直接与机器人对话。而通过 Watcher Desktop 的**自定义 MCP**能力，你可以把电脑上的脚本、笔记目录、命令行工具、私有接口或社区 **Model Context Protocol（MCP）**服务直接接入这套内置 AI 对话模式：当你在 AI 对话模式里开口提问或下指令时，机器人会自动调用这些外部工具并把结果反馈给你，无需重刷嵌入式固件，也不用自己编写整套电脑端桌面应用。
 
-Watcher Desktop 支持零配置的 **5 个精选社区 `stdio` 预设**、标准 **`mcp.json`** 导入以及 **Streamable HTTP** 端点，并在工具较多时自动启用**混合 Tool Search 路由**。
+## 01 · 介绍：自定义 MCP 可以做什么 {#overview}
 
-## 3 步快速开始：在 Watcher Desktop 中接入 {#desktop-setup}
+无论是直接启用现成的社区工具，还是自己写一段本机脚本，自定义 MCP 都能把电脑端或内网的能力直接放进 WatcheRobot 的内置 **AI 对话模式**里：
 
-### 前置条件
+- **在 AI 对话里直接调用常用工具**：读写本机指定目录的文件与笔记、抓取网页正文、查询时间与跨时区换算、搜索 GitHub 仓库与 Issue。
+- **封装个人与团队工作流**：把你的 Python / Node.js 自动化脚本、本地命令行工具、数据库查询或内部 HTTP 接口接进机器人内置 AI 对话；所有凭据都托管在操作系统的安全凭据库中，不以明文落盘。
+- **无需改固件、无需写整套应用**：所有请求经由 Watcher Desktop 的本地代理与局域网加密链路转发给设备端的 AI 对话会话，不改官方出厂固件，也不用向云端提交技能审核。
 
-1. 已按[快速开始](./getting-started.md)完成机器人配网与 **Desktop Link** 配对，电脑和机器人在同一局域网下，且 Watcher Desktop 保持运行。
-2. 如需使用基于 `npx` 或 `uvx` 的社区 `stdio` 预设，确认本机已安装 Node.js 或 `uv`（可在桌面端 **AI 工具**页直接查看运行时预检状态）；如需连接自建 HTTP 服务，先确认该服务已在本地启动。
+::: details 查看工作原理、工具别名与 Schema 规范化细节
 
-### 第 1 步：添加 MCP 服务（三种方式任选其一）
+```text
+本地自定义 MCP 服务（原生受管 stdio 子进程 或 Streamable HTTP）
+    ↕  换行分隔 JSON-RPC 2.0 (stdin/stdout) 或 HTTP / HTTPS (JSON-RPC 2.0)
+Watcher Desktop（AI 工具管理 + 混合 Tool Search 路由 + 局域网 TLS 代理）
+    ↕  局域网加密 RPC（同账号同局域网配对）
+WatcheRobot（ESP32 工具目录代理）
+    ↕  机器人内置 AI 对话模式（AI Chat）
+云端对话模型（直接调用高频工具，或按需检索并调用长尾工具）
+```
 
-打开 Watcher Desktop，进入 **AI 工具**（AI Tools）页面：
+- **工具名映射与隔离**：所有桌面工具均带 `desktop_mcp_` 前缀；内置能力与精选预设在无冲突时使用简洁单实例别名（如 `desktop_mcp_time_get_current_time`），自定义服务或冲突/超长名称映射为 `desktop_mcp_<provider>_<tool>_<6hex>`（`<provider>` 为服务名 ASCII slug，无 ASCII 字符时回退为 `custom`；若 `<tool>` 已以 `<provider>_` 开头则不重复拼接；`<6hex>` 为连接 ID 与原工具名的 **SHA-256** 前 6 位十六进制字符）。
+- **描述与 Schema 规范化**：桌面端会在每条工具的 `description` 前自动添加 `[<服务名> / <原工具名>] ` 前缀，并对 `inputSchema` 做兼容性清理：移除 `$schema`、`$id`、`$comment`、`default`、`minLength`、`additionalProperties`、`propertyNames`、`unevaluatedProperties`、`patternProperties`、空 `required: []` 以及 JS 安全整数边界哨兵值 `±9007199254740991`，同时不透传 `outputSchema`、`annotations` 与 `execution`。
 
-- **方式 A（最快，零代码）— 安装内置社区预设**：在发现列表点击 **Filesystem**、**Fetch**、**Memory**、**Time** 或 **GitHub**（见下文[内置预设说明](#curated-presets)），按提示填写目录或令牌，在安全确认弹窗勾选确认即可。
-- **方式 B — 导入本地 `stdio` 工具（粘贴 `mcp.json` 或填表）**：点击 **添加 MCP**，直接粘贴标准 `mcpServers` / `servers` JSON，或在表单选择 **`stdio` 本地命令**填写名称、命令、参数与环境变量，确认安全弹窗后环境变量会自动存入系统凭据库。
-- **方式 C — 连接 Streamable HTTP 服务**：点击 **添加 MCP**，填写名称、**MCP 地址**（如 `http://127.0.0.1:8787/mcp`）和可选 **Bearer Token**，或粘贴 HTTP 格式 `mcpServers` JSON。
+:::
+
+## 02 · 使用：3 步在 Watcher Desktop 中接入 {#desktop-setup}
+
+开始前请先按[快速开始](./getting-started.md)完成机器人配网，确保**电脑端的 Watcher Desktop 与机器人登录同一个 WatcheRobot 账号、处在同一局域网下**，且 Watcher Desktop 保持运行。若需使用社区预设，请确认电脑已安装 Node.js 或 uv（可在桌面端 **AI 工具**页查看运行时预检状态）。
+
+1. **添加 MCP 服务**：打开 Watcher Desktop 的 **AI 工具**页面，按你的来源任选一种方式：
+   - **最快（零代码）**：在发现列表一键安装内置社区预设，按提示填写允许访问的目录或令牌，在安全确认弹窗勾选确认即可。
+   - **导入本地命令工具**：点击 **添加 MCP**，通过**粘贴 JSON 导入**粘贴标准 `mcp.json` 配置（或切换到**可视化表单**填写命令、参数与环境变量），确认安全弹窗后环境变量会自动存入系统凭据库。
+   - **连接 HTTP 服务**：点击 **添加 MCP**，通过表单填写服务名称、Streamable HTTP 地址与可选的 Bearer Token，或粘贴 HTTP 格式的配置。
+2. **验证、筛选并同步到机器人**：点击**验证并添加**后，桌面端会自动探测可用工具（首次通过 `npx` 或 `uvx` 拉取社区包时最长等待 **45 秒**）。添加后可在详情页按需开关单个工具或查看脱敏运行日志，最后点击**同步工具**直到顶部状态栏变为**已同步 / 已同步到云端**（机器人处于空闲状态约几秒内自动刷新连接，也可在设备端退出并重新进入 **AI 对话** 立即生效）。
+3. **在 AI 对话模式中验证调用**：直接在机器人的 **AI 对话模式**里开口提问或下指令（例如询问“你现在有哪些电脑 MCP 工具？”或“用电脑工具查一下现在几点”），确认机器人能识别并在对话中实际触发工具调用返回结果。
 
 ::: details 查看 stdio 与 HTTP 的 mcp.json 配置示例
 
@@ -52,24 +75,9 @@ Watcher Desktop 支持零配置的 **5 个精选社区 `stdio` 预设**、标准
 
 :::
 
-### 第 2 步：探测、筛选工具并同步给机器人
+## 内置精选社区预设 {#curated-presets}
 
-1. 点击**验证并添加**（Verify & add）后，桌面端会自动完成探测并启用服务（首次运行 `npx`/`uvx` 拉取社区包时最长等待 **45 秒**）。
-2. 在服务详情页可按需**单独开启或关闭**某个工具，也可查看脱敏后的最近 `stderr` 运行日志。
-3. 修改过工具列表或描述后，点击**同步工具**（Sync tools）或服务刷新按钮，观察顶部同步状态栏变为**已同步**（已配对且在线的机器人通常在 **30 秒内**自动拉取更新；如需在当前会话立即生效，可重连或重启当前机器人交互会话）。
-
-### 第 3 步：验证工具发现与调用
-
-1. **确认工具已下发**：通过与机器人交互或发送一条需要工具的指令（例如询问“**你现在有哪些电脑 MCP 工具？**”），确认机器人能识别刚添加的服务与工具。
-2. **验证实际调用**：触发一次具体调用（例如让机器人**“用电脑工具查一下现在几点”**或**“用电脑工具算一下距离 2026-12-31 还有多少天”**），确认本地 MCP 服务收到 `tools/call` 请求并成功返回结果。
-
-::: tip 只想接入现成工具？做到这里就够了
-如果你只需要使用内置预设或现有的 MCP 服务，完成第 3 步即可开始让机器人调用这些工具。**以下章节仅在你需要自己从头编写 MCP 服务、优化工具定义，或排查协议细节时按需阅读。**
-:::
-
-## 内置精选社区 stdio MCP 预设 {#curated-presets}
-
-无需手写 `mcp.json`，Watcher Desktop 的 **AI 工具**页内置了 **5 个常用社区 `stdio` MCP 预设**，支持自动 `npx` / `uvx` 运行时预检与精简默认工具集：
+无需手写配置，Watcher Desktop 的 **AI 工具**页内置了 5 个常用的社区 `stdio` 预设，支持自动运行时预检与精简默认工具集：
 
 | 预设名称 | 运行时 | 社区包 | 配置要求 | 默认启用工具数 | 默认能力定位 |
 | --- | --- | --- | --- | --- | --- |
@@ -79,17 +87,21 @@ Watcher Desktop 支持零配置的 **5 个精选社区 `stdio` 预设**、标准
 | **Time** | `uvx` | `mcp-server-time` | 可选：IANA 时区（如 `Asia/Shanghai`） | **2 个** | 查询指定时区当前时间与跨时区换算（`get_current_time`、`convert_time`） |
 | **GitHub** | `npx` | `@modelcontextprotocol/server-github` | 必填：个人访问令牌（存入 OS Keychain 的 `GITHUB_PERSONAL_ACCESS_TOKEN`） | **7 个** | 仓库搜索、文件读取、Issue 与 PR 查询/提单（默认关闭推送/合并/建库等高风险动作） |
 
-- **22 工具默认活跃预算**：5 个预设全部开启时默认共启用 **22 个**高频工具（低于 **25 个**推荐直出预算），可在各预设详情页随时开关单个工具。
-- **自动运行时预检与安全确认**：桌面端通过纯文件系统路径解析检测本机 `npx` 与 `uvx` 是否就绪（缺失时提供安装入口与**重新检测**）；点击一键安装后仍会弹出统一安全确认框展示完整命令与环境变量键名。
+5 个预设全部开启时默认共启用 **22 个**高频工具（低于 **25 个**推荐直出预算），你随时可以在每个预设的详情页按需开关单个工具；点击一键安装后仍会弹出安全确认框展示完整命令与环境变量键名。
 
-## 自己编写 MCP 服务（起步模板） {#quickstart}
+## 03 · 开发：用 AI Skill 辅助开发，或手动编写 {#quickstart}
 
-如果你想把自己的脚本或业务接口封装成 MCP：
+把下面这句提示词复制给你的 AI 编程工具（如 Codex、Claude Code 或 TRAE），它会按 WatcheRobot 规范帮你编写服务、完成本地协议自检，并输出可直接导入的 `mcp.json` 配置：
 
-- **本地脚本优先选原生 `stdio`**：无需管理端口和常驻进程，由 Watcher Desktop 按需拉起并在空闲时自动回收。
-- **常驻后台或团队共享服务选 Streamable HTTP**：推荐使用官方 Python `FastMCP` 或 TypeScript `@modelcontextprotocol/sdk` 的 `StreamableHTTPServerTransport`。
+<McpPrompt />
 
-展开下方任意模板即可直接复制运行：
+::: details 下载失败怎么办
+[下载自定义 MCP Skill 完整压缩包](/downloads/watche-custom-mcp.zip)，解压后把本地 `watche-custom-mcp` 文件夹交给 AI，让它读取其中的 `SKILL.md` 与 `references` 参考目录。
+
+也可以<a href="/downloads/watche-custom-mcp/SKILL.md" download>查看 SKILL.md</a>，但单个文件不包含完整模板与协议细节，无法替代完整压缩包。
+:::
+
+如果你想手动从零编写，本地脚本建议优先使用原生受管 `stdio`（由桌面端按需懒启动，无需管理端口），常驻后台或多人共享则使用 Streamable HTTP。展开下方任意起步模板即可直接运行：
 
 ::: details 方式一：Python 零依赖原生 stdio 示例（推荐本机脚本）
 
@@ -193,19 +205,6 @@ if __name__ == "__main__":
     main()
 ```
 
-配套 `mcp.json`（将路径替换为你的脚本绝对路径后粘贴到 Watcher Desktop）：
-
-```json
-{
-  "mcpServers": {
-    "workspace-helper": {
-      "command": "python",
-      "args": ["-u", "/path/to/watcher_stdio_mcp.py"]
-    }
-  }
-}
-```
-
 :::
 
 ::: details 方式二：TypeScript / Node.js 零依赖原生 stdio 示例
@@ -266,19 +265,6 @@ rl.on("line", (raw) => {
     send({ jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found" } });
   }
 });
-```
-
-配套 `mcp.json`：
-
-```json
-{
-  "mcpServers": {
-    "workspace-helper-ts": {
-      "command": "node",
-      "args": ["/path/to/watcher_stdio_mcp.mjs"]
-    }
-  }
-}
 ```
 
 :::
@@ -411,40 +397,27 @@ app.listen(8787, "127.0.0.1", () => {
 
 :::
 
-## 工具设计最佳实践 {#best-practices}
+## 工具设计建议 {#best-practices}
 
-机器人通过局域网代理与云端 LLM 调用本地 MCP 工具，链路存在严格的超时和载荷预算。编写自定义工具建议遵循以下原则：
+机器人通过局域网代理与云端模型调用本地工具，链路存在超时和载荷限制，设计工具时建议注意：
 
-1. **简短英文 `snake_case` 工具名，控制总长度**：优先使用 `get_status`、`search_tickets` 等动词短语，避免与内置能力（`feishu`、`netease`、`obsidian`、`codex`）重名；并确保 **`<provider>`（服务名英文 slug）与 `<tool>` 合计不超过 43 字符**，避免映射后的 `desktop_mcp_<provider>_<tool>_<6hex>` 触发 ESP32 的 **63 字符**限制（桌面端截断上限 **64 字符**）。
-2. **写清触发条件、返回值与默认值的 `description`**：云端模型与本地 Tool Search 都依赖描述匹配用户意图；由于桌面端会剥离 `inputSchema` 中的 `default`，请把参数格式与默认值直接写进 `description`。
-3. **保持 `inputSchema` 扁平，`stdio` 日志只写 `stderr`**：优先使用顶层基础类型（`string`、`integer`、`number`、`boolean`、`enum`）；`stdio` 服务绝不向 `stdout` 输出非 JSON 文本。
-4. **长耗时任务改用异步 `submit_task` + `get_task`**：由于单次调用超时为 HTTP **10 秒** / `stdio` **12 秒**，超过 5 秒的任务建议立即返回 `task_id`，让机器人先回复“已提交”，再按需查询进度。
-5. **返回精炼、紧凑的文本或轻量 JSON**：返回 1–3 句结论或轻量 JSON（远小于 **64 KiB** 上限），切勿返回 base64 图片、完整网页 HTML 或大段原始日志。
-6. **聚焦高频工具**：单个自定义 MCP 建议暴露 **3–10 个**常用工具，关闭低频或破坏性工具，将日常总开启工具数控制在 **≤ 25 个**以内。
+- **工具名简短清晰**：使用简短英文下划线命名（如获取状态、检索笔记），避开与内置能力（feishu、netease、obsidian、codex）重名；服务英文名与工具名合起来尽量不超过 43 个字符，防止映射后超过硬件校验上限。
+- **把触发意图和默认值写进描述**：在工具和参数说明里写清什么时候该调用、返回什么内容以及参数格式示例与默认值。
+- **参数结构尽量扁平，日志只写错误流**：优先使用单层字符串、整数、布尔或枚举参数；编写本地命令服务时，绝不向标准输出打印普通日志，所有调试输出都要写入 `stderr`。
+- **长耗时操作改成异步提交再查询**：单次调用在十秒左右就会超时，构建、慢查询或抓取任务建议先返回一个任务编号，再提供另一个查询进度的工具。
+- **返回精炼文本或轻量结构，聚焦高频工具**：单次返回保持精炼且远低于硬件 **64 KiB** 上限，不要返回图片二进制、整页 HTML 或大段原始日志；每个服务聚焦三到十个高频工具，日常启用的总工具数尽量控制在 25 个以内。
 
-## 工作原理与工具命名 {#overview}
+## 04 · 上传接入与分享给他人 {#publish-and-share}
 
-无论是本机 `stdio` 子进程还是 Streamable HTTP 服务，请求均经由 Watcher Desktop 本地代理与局域网加密链路完成：
+自定义 MCP **不需要**像桌面应用或固件那样打包上传到应用商店，目前 [WatcheRobot 应用与固件广场](./marketplace.md) 仅收录桌面 Python 应用与 ESP32-S3 固件，没有单独的 MCP 商店列表或提交命令。日常导入与分享分为两种方式：
 
-```text
-本地自定义 MCP 服务（原生受管 stdio 子进程 或 Streamable HTTP）
-    ↕  换行分隔 JSON-RPC 2.0 (stdin/stdout) 或 HTTP / HTTPS (JSON-RPC 2.0)
-Watcher Desktop（AI 工具管理 + 混合 Tool Search 路由 + 局域网 TLS 代理）
-    ↕  局域网加密 RPC（已通过 Desktop Link 配对）
-WatcheRobot（ESP32 工具目录代理）
-    ↕  机器人 AI 运行时
-云端模型（直接调用高频工具，或按需检索并调用长尾工具）
-```
+- **给自己电脑上的机器人用**：把写好的配置导入 Watcher Desktop 的 **AI 工具**页并同步即可；配置改动后点击刷新和同步工具，已配对机器人就会拿到最新工具目录。
+- **分享给团队成员或开源社区**：
+  1. **发布到 npm 或 PyPI**：把你的 MCP 打包成标准包，别人只需复制一条基于 `npx` 或 `uvx` 的配置粘贴进 Watcher Desktop 就能直接拉起运行。
+  2. **部署共享的 HTTP 端点**：把 Streamable HTTP 服务部署在团队内网或云端服务器，前置 HTTPS 与访问令牌鉴权，将服务地址和令牌发给队友填入 Watcher Desktop。
+  3. **开源代码仓库**：在仓库 README 中写明运行环境与一条脱敏后的标准配置片段，切勿把个人令牌或本地绝对路径提交进仓库。
 
-- **零云端后台改动**：机器人 AI 运行时通过通用桌面工具能力发现并调用你的工具，无需向云端提交技能审核。
-- **工具名映射与隔离**：所有桌面工具均带 `desktop_mcp_` 前缀；内置能力与精选预设在无冲突时使用简洁单实例别名（如 `desktop_mcp_time_get_current_time`），自定义服务或冲突/超长名称映射为 `desktop_mcp_<provider>_<tool>_<6hex>`（`<provider>` 为服务名 ASCII slug，无 ASCII 字符时回退为 `custom`；若 `<tool>` 已以 `<provider>_` 开头则不重复拼接；`<6hex>` 为连接 ID 与原工具名的 **SHA-256** 前 6 位十六进制字符）。
-- **凭据本地托管**：HTTP Bearer Token 与 `stdio` 环境变量值全部写入操作系统凭据库（Keychain / Credential Manager），绝不以明文落盘。
-
-::: details 查看描述与 inputSchema 规范化细节
-桌面端会在每条工具的 `description` 前自动添加 `[<服务名> / <原工具名>] ` 前缀，并对 `inputSchema` 做兼容性清理：移除 `$schema`、`$id`、`$comment`、`default`、`minLength`、`additionalProperties`、`propertyNames`、`unevaluatedProperties`、`patternProperties`、空 `required: []` 以及 JS 安全整数边界哨兵值 `±9007199254740991`，同时不透传 `outputSchema`、`annotations` 与 `execution`。
-:::
-
-## 大规模工具与混合 Tool Search 路由 {#tool-search-routing}
+## 05 · 进阶参考：大型工具集与混合 Tool Search 路由 {#tool-search-routing}
 
 当同时启用大量社区或自定义 MCP 工具时，Watcher Desktop 会自动在直出与**混合 Tool Search 路由**之间切换，无需手动配置：
 
@@ -456,7 +429,7 @@ WatcheRobot（ESP32 工具目录代理）
 - **本地 BM25 检索**：长尾工具由模型先调用 `desktop_mcp_search_tools`（支持中英文关键词、服务名或 `*` 浏览，默认最多返回 5 条、上限 8 条精简 Schema），再用 `desktop_mcp_invoke_tool` 传入精确 `tool_name` 执行。
 - **模糊候选自愈与安全闭环**：若 `desktop_mcp_invoke_tool` 传入拼写误差的工具名，桌面端会返回最多 **3 个**模糊候选名供模型同轮自愈；两个元工具均受原有 `stdio` SHA-256 指纹校验、OS Keychain 与审计日志约束，并禁止递归调用。
 
-## 协议与安全规范（技术参考） {#protocol-contract}
+## 协议与安全规范（参考） {#protocol-contract}
 
 自建网关或遇到连接校验错误时，可展开下方对应传输与硬件规范核对：
 
@@ -509,7 +482,7 @@ WatcheRobot（ESP32 工具目录代理）
 
 :::
 
-## 可选：将 stdio 桥接为远端 HTTP {#http-bridging}
+## 可选：将本地 stdio 桥接为 HTTP {#http-bridging}
 
 ::: tip 本机使用无需外部桥接
 Watcher Desktop 已原生托管本地 `stdio` MCP 进程与 `mcp.json`，**在本机使用 `npx` / `uvx` / Python / Node.js `stdio` MCP 时，不需要再手动启动 `supergateway` 或 `mcp-proxy`**。
@@ -538,7 +511,7 @@ uvx mcp-proxy --host 127.0.0.1 --port 8788 --pass-environment -- \
 若对外暴露 HTTP 桥接端口，请前置反向代理并开启 HTTPS 与 Bearer Token 鉴权；本机调试请限制绑定 `127.0.0.1`。
 :::
 
-## 自测与常见排障 {#testing-and-troubleshooting}
+## 本地调试与排障 {#testing-and-troubleshooting}
 
 ::: details 1. 原生 stdio 本地快速自测命令
 
@@ -639,7 +612,8 @@ curl -sS -X POST "$ENDPOINT" \
 
 ## 相关文档 {#related}
 
-- [开发方式总览](./develop.md)（对比 Python SDK、自定义 MCP 与 C SDK 三条开发路线）
+- [开发方式总览](./develop.md)
+- [应用与固件广场上传指南](./marketplace.md)
 - [快速开始](./getting-started.md)
 - [设备使用指南](../products/watcherobot/device-guide.md)
 - [故障排查](../troubleshooting/index.md)

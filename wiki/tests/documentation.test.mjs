@@ -26,7 +26,7 @@ test('product navigation groups user tasks and only links to available release c
   assert.deepEqual(buildSidebar([], 'zh'), []);
 });
 
-test('C SDK preview is separate from Python and HIL maintenance stays hidden', () => {
+test('C SDK is separate from Python and HIL maintenance stays hidden', () => {
   const visible = ['/docs/embedded-sdk'];
   const historical = ['/firmware/sdk/', '/firmware/sdk/docs/getting-started', '/firmware/sdk/docs/hardware-check'];
   for (const lang of ['zh', 'en']) {
@@ -73,7 +73,7 @@ test('App & Firmware Dev unifies Python SDK, Custom MCP, and C SDK under clickab
   const userGuideItems = ['/guide/getting-started', '/products/watcherobot/device-guide', '/docs/action-test'];
   const tutorialItems = ['/docs/pcb-fabrication', '/guide/assembly', '/guide/stickers', '/docs/flashing', '/docs/sd-card-assets', '/hardware/'];
   const pythonItems = ['/guide/create-with-agent', '/docs/sdk', '/products/watcherobot/capabilities', '/products/watcherobot/voice'];
-  const allRoutes = ['/', ...userGuideItems, '/guide/reproduction', ...tutorialItems, '/guide/develop', '/sdk/', ...pythonItems, '/guide/custom-mcp', '/docs/embedded-sdk', '/products/watcherobot/community'];
+  const allRoutes = ['/', ...userGuideItems, '/guide/reproduction', ...tutorialItems, '/guide/develop', '/sdk/', ...pythonItems, '/guide/custom-mcp', '/docs/embedded-sdk', '/guide/marketplace', '/products/watcherobot/community'];
 
   for (const lang of ['zh', 'en']) {
     const prefix = lang === 'zh' ? '' : '/en';
@@ -97,7 +97,7 @@ test('App & Firmware Dev unifies Python SDK, Custom MCP, and C SDK under clickab
     const devGroup = groups[2];
     assert.equal(devGroup.link, prefix + '/guide/develop');
     assert.equal(devGroup.collapsed, false);
-    assert.equal(devGroup.items.length, 3);
+    assert.equal(devGroup.items.length, 4);
     assert.equal(devGroup.items[0].text, 'Python SDK');
     assert.equal(devGroup.items[0].link, prefix + '/sdk/');
     assert.equal(devGroup.items[0].collapsed, false);
@@ -106,6 +106,8 @@ test('App & Firmware Dev unifies Python SDK, Custom MCP, and C SDK under clickab
     assert.equal(devGroup.items[1].items, undefined);
     assert.equal(devGroup.items[2].link, prefix + '/docs/embedded-sdk');
     assert.equal(devGroup.items[2].items, undefined);
+    assert.equal(devGroup.items[3].link, prefix + '/guide/marketplace');
+    assert.equal(devGroup.items[3].items, undefined);
 
     assert.equal(groups[3].link, prefix + '/products/watcherobot/community');
     assert.equal(groups[3].items, undefined);
@@ -123,16 +125,58 @@ test('App & Firmware Dev unifies Python SDK, Custom MCP, and C SDK under clickab
     assert.ok(config.includes(`'/en${route}'`), `/en${route}`);
   }
 
-  for (const [path, heading, sdkTarget] of [
-    ['wiki/guides/guide/develop.md', '# 开发方式总览', 'sdk_zh.md'],
-    ['wiki/guides/en/guide/develop.md', '# Development Overview', 'sdk.md'],
+  for (const [path, heading, sdkTarget, anchors, audienceText] of [
+    ['wiki/guides/guide/develop.md', '# 开发方式总览', 'sdk_zh.md', ['paths', 'path-python-sdk', 'path-custom-mcp', 'path-c-sdk', 'comparison', 'visual-guide', 'further-reading'], '不适合什么'],
+    ['wiki/guides/en/guide/develop.md', '# Development Overview', 'sdk.md', ['paths', 'path-python-sdk', 'path-custom-mcp', 'path-c-sdk', 'comparison', 'visual-guide', 'further-reading'], 'Not Suited For'],
   ]) {
     const hub = await read(path);
     assert.match(hub, new RegExp(`^${heading}$`, 'm'));
+    assert.deepEqual([...hub.matchAll(/^##+ .+\{#([^}]+)\}/gm)].map(m => m[1]), anchors, path);
+    assert.ok(hub.includes(audienceText), `${path} missing ${audienceText}`);
     assert.match(hub, /create-with-agent\.md/);
     assert.ok(hub.includes(sdkTarget), `${path} missing ${sdkTarget}`);
     assert.match(hub, /custom-mcp\.md/);
     assert.match(hub, /embedded-sdk(?:_zh)?\.md/);
+    assert.match(hub, /marketplace\.md/);
+  }
+});
+
+test('marketplace guide is bilingual, Skill-led, and packages the store-publish Skill', async () => {
+  const expectedAnchors = ['prepare', 'ai-upload', 'rules', 'manual-reference'];
+  for (const [path, switcher, heading, emailPattern] of [
+    ['wiki/guides/guide/marketplace.md', '[English](../en/guide/marketplace.md) | 简体中文', '# 应用与固件广场上传指南', /PR.*邮箱|邮箱通知/],
+    ['wiki/guides/en/guide/marketplace.md', 'English | [简体中文](../../guide/marketplace.md)', '# App & Firmware Store Publishing Guide', /email/i],
+  ]) {
+    const content = await read(path);
+    assert.match(content, /^---\r?\npageClass: agent-onboarding\r?\n---/, path);
+    assert.ok(content.includes(switcher), path);
+    assert.match(content, new RegExp(`^${heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'));
+    assert.deepEqual([...content.matchAll(/^## .+\{#([^}]+)\}/gm)].map(m => m[1]), expectedAnchors, path);
+    assert.match(content, /<MarketplacePrompt/);
+    assert.match(content, /\/downloads\/watche-store-publish\.zip/);
+    assert.match(content, /\/downloads\/watche-store-publish\/SKILL\.md/);
+    assert.match(content, /gitee\.com/);
+    assert.match(content, /huggingface\.co/);
+    assert.match(content, /supported_host_platforms/);
+    assert.match(content, /requires_firmware/);
+    assert.match(content, /esp32s3/);
+    assert.match(content, /mode == "full"/);
+    const rules = content.split('{#rules}')[1]?.split('\n## ')[0] ?? '';
+    for (const reqToken of ['{#software-rules}', '{#firmware-rules}', '{#linked-rules}', '{#asset-rules}', 'Windows', 'macOS', 'ESP32-S3', '1,000', '100 MB', 'icon.svg', 'README.md']) {
+      assert.ok(rules.includes(reqToken), `${path} #rules missing ${reqToken}`);
+    }
+    assert.match(rules, emailPattern, path);
+  }
+  const component = await read('wiki/.vitepress/theme/MarketplacePrompt.vue');
+  assert.match(component, /window\.location\.origin/);
+  assert.match(component, /navigator\.clipboard\.writeText/);
+  assert.match(component, /document\.execCommand\('copy'\)/);
+  assert.match(component, /v-model="note"/);
+  assert.match(component, /<details class="customize">/);
+  assert.match(component, /:disabled="!prompt"/);
+  await access(resolve(root, 'wiki/downloads/watche-store-publish/SKILL.md'));
+  for (const ref of ['software-app', 'firmware-app', 'linked-updates', 'troubleshooting']) {
+    await access(resolve(root, `wiki/downloads/watche-store-publish/references/${ref}.md`));
   }
 });
 
@@ -379,8 +423,14 @@ test('C SDK entry points use standalone source and current first-run instruction
     assert.match(guide, /examples\/hardware_check\/README/);
     assert.match(guide, /ACK\/DONE/);
     assert.doesNotMatch(guide, /\]\(\.\.\/firmware\/sdk\//);
+    assert.doesNotMatch(guide, /开发预览|Development Preview|development preview|C SDK \(Preview\)|C SDK preview/);
     const home = await read(`README${suffix}.md`);
     assert.match(home, /https:\/\/github\.com\/orulink-ai\/WatcheRobot_c_sdk/);
+    assert.doesNotMatch(home, /开发预览|Development Preview|development preview|C SDK \(Preview\)|C SDK preview/);
+  }
+  for (const path of ['wiki/guides/guide/develop.md', 'wiki/guides/en/guide/develop.md']) {
+    const dev = await read(path);
+    assert.doesNotMatch(dev, /开发预览|Development Preview|development preview|C SDK \(Preview\)|C SDK preview/, path);
   }
 });
 

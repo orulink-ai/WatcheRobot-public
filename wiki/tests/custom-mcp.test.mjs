@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import test from 'node:test';
@@ -10,11 +10,12 @@ const read = path => readFile(resolve(root, path), 'utf8');
 
 test('custom MCP developer guide is bilingual, covers shipped HTTP + native stdio + curated presets + hybrid Tool Search, and preserves public hygiene', async () => {
   const expectedSections = [
+    'overview',
     'desktop-setup',
     'curated-presets',
     'quickstart',
     'best-practices',
-    'overview',
+    'publish-and-share',
     'tool-search-routing',
     'protocol-contract',
     'http-bridging',
@@ -26,13 +27,18 @@ test('custom MCP developer guide is bilingual, covers shipped HTTP + native stdi
     const path = `wiki/guides/${lang === 'en' ? 'en/' : ''}guide/custom-mcp.md`;
     const text = await read(path);
 
+    assert.match(text, /^---\r?\npageClass: agent-onboarding\r?\n---/, path);
     if (lang === 'zh') {
-      assert.ok(text.startsWith('[English](../en/guide/custom-mcp.md) | 简体中文'), path);
+      assert.ok(text.includes('[English](../en/guide/custom-mcp.md) | 简体中文'), path);
     } else {
-      assert.ok(text.startsWith('English | [简体中文](../../guide/custom-mcp.md)'), path);
+      assert.ok(text.includes('English | [简体中文](../../guide/custom-mcp.md)'), path);
     }
 
     assert.deepEqual([...text.matchAll(/^## .+\{#([^}]+)\}/gm)].map(m => m[1]), expectedSections, path);
+    assert.match(text, /<McpPrompt/);
+    assert.match(text, /\/downloads\/watche-custom-mcp\.zip/);
+    assert.match(text, /\/downloads\/watche-custom-mcp\/SKILL\.md/);
+    assert.ok(text.includes(lang === 'zh' ? 'AI 对话' : 'AI Chat'), `${path} missing AI conversation mode explanation`);
 
     for (const token of [
       // Protocol versions (HTTP + stdio)
@@ -117,6 +123,17 @@ test('custom MCP developer guide is bilingual, covers shipped HTTP + native stdi
 
     const developGuide = await read(`wiki/guides/${lang === 'en' ? 'en/' : ''}guide/develop.md`);
     assert.match(developGuide, /custom-mcp\.md/, lang);
+  }
+  const component = await read('wiki/.vitepress/theme/McpPrompt.vue');
+  assert.match(component, /window\.location\.origin/);
+  assert.match(component, /navigator\.clipboard\.writeText/);
+  assert.match(component, /document\.execCommand\('copy'\)/);
+  assert.match(component, /v-model="requirement"/);
+  assert.match(component, /<details class="customize">/);
+  assert.match(component, /:disabled="!prompt"/);
+  await access(resolve(root, 'wiki/downloads/watche-custom-mcp/SKILL.md'));
+  for (const ref of ['server-templates', 'protocol-and-limits', 'desktop-and-sharing']) {
+    await access(resolve(root, `wiki/downloads/watche-custom-mcp/references/${ref}.md`));
   }
 });
 

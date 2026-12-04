@@ -58,6 +58,7 @@ watcherobot app run
 - [机器人原子能力](../wiki/guides/products/watcherobot/capabilities.md)：摄像头、音频、动作、灯光、表情和输入。
 - [快速创建语音对话](../wiki/guides/products/watcherobot/voice.md)：内置 voice 模板连接 ASR、LLM 和 TTS。
 - [SDK 与 Application 的关系](../wiki/guides/sdk/index.md)。
+- [应用与固件广场上传指南](../wiki/guides/guide/marketplace.md)：将编写好的软件应用打包、发布并提交审核。
 - [SDK 0.1.12 源码与完整参考](https://github.com/orulink-ai/WatcheRobot_python_sdk/tree/cc0a31993b4fe1a607e75ad920ad013e5ddc934a)。
 - 需要自定义 MCP 或设备端固件开发，见[开发方式总览](../wiki/guides/guide/develop.md)。
 

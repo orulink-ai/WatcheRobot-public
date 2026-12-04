@@ -1,25 +1,48 @@
+---
+pageClass: agent-onboarding
+---
+
 English | [简体中文](../../guide/custom-mcp.md)
 
 # Custom MCP developer guide
 
-Watcher Desktop lets you connect local scripts, command-line tools, internal APIs, or community **Model Context Protocol (MCP)** servers to a paired WatcheRobot so the robot's AI runtime can discover and invoke them on demand—with **no cloud skill changes** and **no ESP32 firmware changes**.
+WatcheRobot ships with a built-in embedded **AI Chat** mode—once connected to Wi-Fi and activated, you can converse directly with the robot without a computer. With Watcher Desktop's **Custom MCP** support, you can plug local scripts, note folders, CLI tools, internal APIs, or community **Model Context Protocol (MCP)** servers straight into that built-in **AI Chat** mode: when you speak or ask for something during AI Chat, the robot automatically calls your external tools and responds with the result—with **no ESP32 firmware changes** and **no standalone desktop app** required.
 
-Watcher Desktop supports **5 zero-config community `stdio` presets**, standard **`mcp.json`** imports, and **Streamable HTTP** endpoints, and automatically switches to **Hybrid Tool Search routing** when you enable large tool sets.
+## 01 · Overview: what Custom MCP can do {#overview}
 
-## 3-step quick start in Watcher Desktop {#desktop-setup}
+Whether you enable ready-made community presets or write your own local script, Custom MCP extends WatcheRobot's built-in **AI Chat** mode with desktop and LAN capabilities:
 
-### Prerequisites
+- **Call everyday tools directly in AI Chat:** Search and read local text files or notes, fetch web pages, check world time zones, or inspect GitHub repositories and issues.
+- **Wrap your own workflows:** Expose Python or Node.js automation scripts, CLI utilities, database queries, or private HTTP endpoints straight into the robot's built-in AI Chat while keeping tokens and secrets in the OS credential store instead of plain text on disk.
+- **No firmware edits or separate desktop app needed:** Requests travel through Watcher Desktop's local proxy and encrypted LAN link directly into the device's AI Chat session, requiring no stock firmware reflashing or cloud skill submissions.
 
-1. Pair WatcheRobot with your computer over **Desktop Link** on the same LAN (see [Getting started](getting-started.md)) and keep Watcher Desktop running.
-2. If you plan to use `npx` or `uvx` community `stdio` presets, install Node.js or `uv` (Watcher Desktop displays live preflight status on the **AI Tools** page). If you are connecting a custom HTTP server, start it locally first.
+::: details How it works: architecture, alias mapping, and schema normalization
 
-### Step 1: Add an MCP server (three ways)
+```text
+Local custom MCP server (native managed stdio subprocess or Streamable HTTP)
+    ↕  Newline-delimited JSON-RPC 2.0 (stdin/stdout) or HTTP / HTTPS (JSON-RPC 2.0)
+Watcher Desktop (AI Tools manager + Hybrid Tool Search routing + LAN TLS proxy)
+    ↕  Encrypted LAN RPC (same account on same LAN)
+WatcheRobot (ESP32 tool catalog proxy)
+    ↕  Built-in AI Chat mode
+Cloud model (direct fast-path calls or on-demand search & invoke)
+```
 
-Open Watcher Desktop and go to **AI Tools**:
+- **Namespace isolation and alias mapping:** Tools are prefixed with `desktop_mcp_`. Curated presets use concise singleton names when unique (e.g. `desktop_mcp_time_get_current_time`); custom or colliding tools map to `desktop_mcp_<provider>_<tool>_<6hex>`, using the ASCII slug of the service name (`custom` fallback, collapsing duplicate `<provider>_` prefixes) and the first 6 hex chars of the **SHA-256** hash of connection UUID + original tool name.
+- **Description and `inputSchema` normalization:** Watcher Desktop prepends `[<service> / <original_tool>] ` to each `description` and strips incompatible `inputSchema` fields before forwarding (`$schema`, `$id`, `$comment`, `default`, `minLength`, `additionalProperties`, `propertyNames`, `unevaluatedProperties`, `patternProperties`, empty `required: []`, and `±9007199254740991`), while omitting `outputSchema`, `annotations`, and `execution`.
 
-- **Option A (Fastest, zero code) — Install a built-in community preset:** Pick **Filesystem**, **Fetch**, **Memory**, **Time**, or **GitHub** from Discover (see [Curated presets](#curated-presets)), fill in any guided field (such as an allowed folder or token), and approve the security consent view.
-- **Option B — Import a local `stdio` tool (`mcp.json` or visual form):** Click **Add MCP**, paste a standard `mcpServers`/`servers` JSON snippet (or fill the **`stdio` local command** form), and approve the first-run consent prompt. Environment variables are stored in the OS credential store.
-- **Option C — Connect a Streamable HTTP endpoint:** Click **Add MCP**, enter a name, **MCP address** (for example `http://127.0.0.1:8787/mcp`), and optional **Bearer Token**, or paste an HTTP `mcpServers` JSON snippet.
+:::
+
+## 02 · Use: 3-step setup in Watcher Desktop {#desktop-setup}
+
+Before starting, follow [Getting started](getting-started.md) to connect WatcheRobot to Wi-Fi, make sure **Watcher Desktop and your robot are signed into the same WatcheRobot account on the same LAN**, and keep Watcher Desktop running. If you plan to use `npx` or `uvx` community presets, install Node.js or uv first (Watcher Desktop shows live runtime preflight status on the **AI Tools** page).
+
+1. **Add an MCP server:** Open **AI Tools** in Watcher Desktop and choose one of three options:
+   - **Fastest (zero code):** Pick a built-in community preset from Discover, fill in any guided field (such as an allowed folder or token), and approve the security consent prompt.
+   - **Import a local command tool:** Click **Add MCP**, use **Paste JSON** to import a standard `mcp.json` snippet (or switch to the visual **Form** to enter command, arguments, and environment variables), and confirm the first-run consent dialog; env values are stored in the OS credential store.
+   - **Connect an HTTP server:** Click **Add MCP**, enter a name, the Streamable HTTP address, and an optional Bearer token in the form (or paste an HTTP configuration snippet).
+2. **Verify, filter, and sync to the robot:** Click **Verify & add** so Watcher Desktop probes and enables the server (first-run `npx` or `uvx` package downloads allow up to **45 seconds**). Toggle individual tools or inspect redacted `stderr` logs anytime, then click **Sync tools** until the top banner reads **Synced** / **Synced to the cloud** (the robot automatically refreshes its AI Chat session within seconds when idle, or you can exit and re-enter **AI Chat** on the device to apply immediately).
+3. **Test inside AI Chat mode:** Talk directly to your robot in **AI Chat** mode (for example, ask what desktop MCP tools it has, or ask it to check the current computer time) and verify your MCP server receives the tool call and returns the expected result.
 
 ::: details Show sample stdio and HTTP mcp.json snippets
 
@@ -52,24 +75,9 @@ Open Watcher Desktop and go to **AI Tools**:
 
 :::
 
-### Step 2: Verify tools and sync to the robot
+## Built-in curated community presets {#curated-presets}
 
-1. Click **Verify & add**. Watcher Desktop probes the server and enables it automatically (initial `npx`/`uvx` probes allow up to **45 seconds** for first-run package downloads).
-2. Open the connection card anytime to toggle individual tools on or off, or inspect recent redacted `stderr` logs for `stdio` connections.
-3. After editing tools or descriptions, click **Sync tools** (or refresh the connection) and check that the top status banner reaches **Synced** (an online paired robot usually pulls updates within **30 seconds**, or you can **reconnect or restart the active robot session** to apply immediately).
-
-### Step 3: Verify tool discovery & execution
-
-1. **Discovery check:** Ask or prompt the robot (for example: **"What desktop MCP tools do you currently have?"** / *"你现在有哪些电脑 MCP 工具？"*) and confirm it recognizes your newly added service and tools.
-2. **Execution check:** Trigger a tool call (for example: **"Use the desktop tool to check the current computer time"**) and confirm your local MCP server receives `tools/call` and returns the expected result.
-
-::: tip Only connecting ready-made tools? Stop here
-If you just want to connect built-in presets or an existing MCP server, you are ready to use your MCP tools after Step 3. **Only read the sections below if you are writing your own MCP server from scratch, tuning tool definitions, or checking protocol specs.**
-:::
-
-## Built-in curated community stdio MCP presets {#curated-presets}
-
-You do not have to write `mcp.json` by hand for common community servers. Watcher Desktop's **AI Tools** page ships with **5 curated community `stdio` MCP presets** featuring automatic `npx`/`uvx` preflight checks and a curated default toolset:
+You do not have to author `mcp.json` by hand for common community servers. Watcher Desktop's **AI Tools** page ships with 5 curated community `stdio` presets featuring automatic runtime preflight checks and a curated default toolset:
 
 | Preset | Runtime | Community package | Setup input | Default tools | Default scope |
 | --- | --- | --- | --- | --- | --- |
@@ -79,17 +87,21 @@ You do not have to write `mcp.json` by hand for common community servers. Watche
 | **Time** | `uvx` | `mcp-server-time` | Optional: IANA timezone (e.g. `UTC` or `Asia/Shanghai`) | **2** | Current time lookup and timezone conversion (`get_current_time`, `convert_time`) |
 | **GitHub** | `npx` | `@modelcontextprotocol/server-github` | Required: personal access token (stored in OS Keychain as `GITHUB_PERSONAL_ACCESS_TOKEN`) | **7** | Repo search, file read, and issue/PR inspection & creation (push/merge/repo-create disabled by default) |
 
-- **22-tool active budget:** Enabling all 5 presets together exposes **22** high-frequency tools by default—inside the **25-tool** recommended direct budget—and you can toggle individual tools anytime.
-- **Automatic runtime preflight & security consent:** Watcher Desktop detects `npx` and `uvx` via pure filesystem lookup (with install links and **Recheck** if missing) and still shows the exact command, args, and env keys in the consent prompt before launching.
+Enabling all 5 presets together exposes **22** high-frequency tools by default—inside the **25-tool** recommended direct budget—and you can toggle individual tools anytime while still reviewing exact commands and env keys in the consent prompt before launch.
 
-## Write your own MCP server (starter templates) {#quickstart}
+## 03 · Develop: build with an AI Skill or from scratch {#quickstart}
 
-Choose the transport that fits your workflow:
+Copy the prompt below into your AI coding tool (such as Codex, Claude Code, or TRAE) to scaffold your custom MCP server, run local protocol checks, and generate a ready-to-paste `mcp.json` snippet:
 
-- **Native `stdio` (recommended for local scripts):** No ports or background daemons to manage; Watcher Desktop starts the process on demand and stops it when idle.
-- **Streamable HTTP (for daemons or shared endpoints):** Recommended with official Python `FastMCP` or TypeScript `@modelcontextprotocol/sdk` (`StreamableHTTPServerTransport`).
+<McpPrompt english />
 
-Expand any template below to copy and run:
+::: details What if the download fails?
+[Download the complete Custom MCP Skill ZIP](/downloads/watche-custom-mcp.zip), extract it, and give your AI the local `watche-custom-mcp` folder so it can read `SKILL.md` and its `references` folder.
+
+You can also <a href="/downloads/watche-custom-mcp/SKILL.md" download>view SKILL.md</a> directly, though a single file cannot replace the full bundle. (Reference files inside the bundle are written in Chinese; your AI can read or translate them as needed.)
+:::
+
+If you prefer writing code manually, start with native managed `stdio` for local scripts (Watcher Desktop launches and reclaims it automatically) or Streamable HTTP for long-running daemons and shared endpoints. Expand any starter template below:
 
 ::: details Option 1: Zero-dependency Python native stdio server (recommended for local scripts)
 
@@ -193,19 +205,6 @@ if __name__ == "__main__":
     main()
 ```
 
-Companion `mcp.json` (replace the placeholder path with your script's absolute path):
-
-```json
-{
-  "mcpServers": {
-    "workspace-helper": {
-      "command": "python",
-      "args": ["-u", "/path/to/watcher_stdio_mcp.py"]
-    }
-  }
-}
-```
-
 :::
 
 ::: details Option 2: Zero-dependency TypeScript / Node.js native stdio server
@@ -266,19 +265,6 @@ rl.on("line", (raw) => {
     send({ jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found" } });
   }
 });
-```
-
-Companion `mcp.json`:
-
-```json
-{
-  "mcpServers": {
-    "workspace-helper-ts": {
-      "command": "node",
-      "args": ["/path/to/watcher_stdio_mcp.mjs"]
-    }
-  }
-}
 ```
 
 :::
@@ -411,40 +397,27 @@ Key notes: in stateless mode (`sessionIdGenerator: undefined`), create a fresh `
 
 :::
 
-## Tool design best practices {#best-practices}
+## Tool design tips {#best-practices}
 
-Because WatcheRobot invokes desktop MCP tools through an embedded LAN proxy and cloud LLM, keep tool definitions lean, fast, and predictable:
+Because WatcheRobot invokes desktop tools across a local proxy and cloud model, keep tool definitions concise, fast, and predictable:
 
-1. **Keep English `snake_case` names short:** Use concise verb phrases (`get_status`, `search_tickets`), avoid built-in provider names (`feishu`, `netease`, `obsidian`, `codex`), and keep **`<provider>` + `<tool>` at ≤ 43 characters total** so `desktop_mcp_<provider>_<tool>_<6hex>` stays within ESP32's **63-character** check (Desktop truncates at **64 chars**).
-2. **Write clear, scenario-driven descriptions:** Describe when to trigger the tool, what it returns, and parameter formats/defaults in `description` (since `default` is stripped from `inputSchema`).
-3. **Keep `inputSchema` flat and `stdio` `stdout` spotless:** Prefer top-level `string`, `integer`, `number`, `boolean`, and `enum` fields; write all `stdio` logs strictly to `stderr`.
-4. **Use async `submit_task` + `get_task` for slow jobs:** Because upstream timeouts are **10 s** (HTTP) / **12 s** (`stdio`), return a `task_id` immediately for any work over 5 seconds.
-5. **Return concise text or lightweight JSON:** Keep results brief (1–3 sentences or compact JSON well under **64 KiB**); never return base64 blobs, full HTML pages, or huge tables.
-6. **Focus on high-frequency tools:** Target **3–10** focused tools per custom server and disable unused or destructive tools so active totals stay **≤ 25**.
+- **Use short English names:** Pick concise snake-case names (such as status checks or note searches), avoid colliding with built-in integrations (feishu, netease, obsidian, codex), and keep the service name and tool name combined at 43 characters or fewer so aliases stay under hardware limits.
+- **Document triggers and defaults in descriptions:** State when to call the tool, what it returns, and any parameter formats or defaults inside the text description rather than relying on JSON schema defaults.
+- **Keep inputs flat and standard output clean:** Stick to top-level string, integer, number, boolean, or enum parameters; in local command servers, never print logs to standard output—route all diagnostics to `stderr`.
+- **Split slow jobs into submit and check tools:** Single tool calls time out after roughly 10 seconds, so builds, slow queries, or scraping tasks should immediately return a task ID and provide a follow-up status tool.
+- **Return brief results and focus on high-value tools:** Keep replies short and well under the hardware **64 KiB** cap instead of returning binary blobs, full HTML pages, or wide logs; aim for 3 to 10 focused tools per server and keep active tools around 25 or fewer.
 
-## How it works: architecture and tool naming {#overview}
+## 04 · Import to Desktop and share with others {#publish-and-share}
 
-Every `stdio` subprocess or Streamable HTTP request passes through Watcher Desktop's local proxy and encrypted LAN link:
+Unlike desktop Python apps or ESP32-S3 firmware, custom MCP servers do **not** have a separate Store upload CLI or catalog—the [App & Firmware Store Publishing Guide](marketplace.md) covers desktop apps and firmware packages only. Depending on who will use your MCP server, choose one of two routes:
 
-```text
-Local custom MCP server (native managed stdio subprocess or Streamable HTTP)
-    ↕  Newline-delimited JSON-RPC 2.0 (stdin/stdout) or HTTP / HTTPS (JSON-RPC 2.0)
-Watcher Desktop (AI Tools manager + Hybrid Tool Search routing + LAN TLS proxy)
-    ↕  Encrypted LAN RPC (paired via Desktop Link)
-WatcheRobot (ESP32 tool catalog proxy)
-    ↕  Robot AI runtime
-Cloud model (direct fast-path calls or on-demand search & invoke)
-```
+- **For your own computer and robot:** Import your configuration or HTTP endpoint on the **AI Tools** page in Watcher Desktop and click sync; whenever you edit your tools, click refresh and sync again so the paired robot receives the latest list.
+- **Sharing with a team or the community:**
+  1. **Publish to npm or PyPI:** Package your MCP server so others can run it from a single `npx` or `uvx` configuration block pasted into Watcher Desktop.
+  2. **Host a shared HTTP endpoint:** Deploy your Streamable HTTP server behind HTTPS and Bearer token authentication, then share the URL and token with teammates to add in Watcher Desktop.
+  3. **Publish a Git repository:** Document setup steps alongside a sanitized sample configuration with no personal tokens or machine-specific paths.
 
-- **No cloud skill changes required:** The robot's AI runtime invokes your tools through the generic desktop tool capability.
-- **Namespace isolation and alias mapping:** Tools are prefixed with `desktop_mcp_`. Curated presets use concise singleton names when unique (e.g. `desktop_mcp_time_get_current_time`); custom or colliding tools map to `desktop_mcp_<provider>_<tool>_<6hex>`, using the ASCII slug of the service name (`custom` fallback, collapsing duplicate `<provider>_` prefixes) and the first 6 hex chars of the **SHA-256** hash of connection UUID + original tool name.
-- **Local credential storage:** HTTP Bearer tokens and `stdio` environment variable values live in the OS credential store (Keychain / Credential Manager), never in plain text on disk.
-
-::: details Description and inputSchema normalization details
-Watcher Desktop prepends `[<service> / <original_tool>] ` to each `description` and strips incompatible `inputSchema` fields before forwarding (`$schema`, `$id`, `$comment`, `default`, `minLength`, `additionalProperties`, `propertyNames`, `unevaluatedProperties`, `patternProperties`, empty `required: []`, and `±9007199254740991`), while omitting `outputSchema`, `annotations`, and `execution`.
-:::
-
-## Large tool sets and Hybrid Tool Search routing {#tool-search-routing}
+## 05 · Advanced: large tool sets and Hybrid Tool Search routing {#tool-search-routing}
 
 When many servers or tools are enabled at once, Watcher Desktop automatically switches between direct exposure and a **Hybrid Pinned + Local Tool Search meta-gateway**:
 
@@ -456,7 +429,7 @@ When many servers or tools are enabled at once, Watcher Desktop automatically sw
 - **Local BM25 search:** The model calls `desktop_mcp_search_tools` (supporting Chinese/English keywords, service names, or `*`, returning up to 5 compact schemas by default, max 8) and then `desktop_mcp_invoke_tool` with the exact `tool_name`.
 - **Fuzzy self-healing & security gates:** Misspelled `tool_name` calls return up to **3** fuzzy-matched enabled candidates in the same turn; both meta-tools enforce `stdio` SHA-256 verification, OS Keychain credentials, and audit logging, and block recursive meta-calls.
 
-## Technical reference: protocol and security specs {#protocol-contract}
+## Protocol and security reference {#protocol-contract}
 
 Expand the sections below if you are implementing a custom gateway or diagnosing protocol validation errors:
 
@@ -509,7 +482,7 @@ Expand the sections below if you are implementing a custom gateway or diagnosing
 
 :::
 
-## Optional: bridging stdio to remote HTTP {#http-bridging}
+## Optional: bridging local stdio to HTTP {#http-bridging}
 
 ::: tip No bridge needed for local stdio
 Watcher Desktop natively supervises local `stdio` MCP servers and standard `mcp.json` files. **You no longer need `supergateway` or `mcp-proxy` to run local `npx`, `uvx`, Python, or Node.js `stdio` MCP servers.**
@@ -538,7 +511,7 @@ uvx mcp-proxy --host 127.0.0.1 --port 8788 --pass-environment -- \
 Place any externally reachable HTTP bridge behind HTTPS and Bearer token auth. For local testing, bind to `127.0.0.1`.
 :::
 
-## Debugging and troubleshooting {#testing-and-troubleshooting}
+## Local debugging and troubleshooting {#testing-and-troubleshooting}
 
 ::: details 1. Local stdio smoke test command
 
@@ -639,7 +612,8 @@ curl -sS -X POST "$ENDPOINT" \
 
 ## Related guides {#related}
 
-- [Development Overview](develop.md) (compare Python SDK, Custom MCP, and C SDK paths)
+- [Development Overview](develop.md)
+- [App & Firmware Store Publishing Guide](marketplace.md)
 - [Getting started](getting-started.md)
 - [Device guide](../products/watcherobot/device-guide.md)
 - [Troubleshooting](../troubleshooting/index.md)

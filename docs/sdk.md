@@ -58,6 +58,7 @@ The base template starts the application lifecycle; it does not move the robot a
 - [Robot capabilities](../wiki/guides/en/products/watcherobot/capabilities.md): camera, audio, motion, lights, expressions, and inputs.
 - [Create a voice conversation](../wiki/guides/en/products/watcherobot/voice.md): the built-in ASR, LLM, and TTS template.
 - [SDK and Application architecture](../wiki/guides/en/sdk/index.md).
+- [App & Firmware Store Publishing Guide](../wiki/guides/en/guide/marketplace.md): package, publish, and submit your app for Store review.
 - [SDK 0.1.12 source and full reference](https://github.com/orulink-ai/WatcheRobot_python_sdk/tree/cc0a31993b4fe1a607e75ad920ad013e5ddc934a).
 - For Custom MCP or device firmware paths, see the [Development Overview](../wiki/guides/en/guide/develop.md).
 
