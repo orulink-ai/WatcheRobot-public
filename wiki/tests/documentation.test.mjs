@@ -26,7 +26,7 @@ test('product navigation groups user tasks and only links to available release c
   assert.deepEqual(buildSidebar([], 'zh'), []);
 });
 
-test('C SDK preview is separate from Python and HIL maintenance stays hidden', () => {
+test('C SDK is separate from Python and HIL maintenance stays hidden', () => {
   const visible = ['/docs/embedded-sdk'];
   const historical = ['/firmware/sdk/', '/firmware/sdk/docs/getting-started', '/firmware/sdk/docs/hardware-check'];
   for (const lang of ['zh', 'en']) {
@@ -425,17 +425,14 @@ test('C SDK entry points use standalone source and current first-run instruction
     assert.match(guide, /examples\/hardware_check\/README/);
     assert.match(guide, /ACK\/DONE/);
     assert.doesNotMatch(guide, /\]\(\.\.\/firmware\/sdk\//);
-    assert.match(guide, suffix === '_zh' ? /开发预览/ : /Development Preview/);
+    assert.doesNotMatch(guide, /开发预览|Development Preview|development preview|C SDK \(Preview\)|C SDK preview/);
     const home = await read(`README${suffix}.md`);
     assert.match(home, /https:\/\/github\.com\/orulink-ai\/WatcheRobot_c_sdk/);
-    assert.match(home, suffix === '_zh' ? /开发预览/ : /development preview/);
+    assert.doesNotMatch(home, /开发预览|Development Preview|development preview|C SDK \(Preview\)|C SDK preview/);
   }
-  for (const [path, pattern] of [
-    ['wiki/guides/guide/develop.md', /开发预览/],
-    ['wiki/guides/en/guide/develop.md', /\(Preview\)/],
-  ]) {
+  for (const path of ['wiki/guides/guide/develop.md', 'wiki/guides/en/guide/develop.md']) {
     const dev = await read(path);
-    assert.match(dev, pattern, path);
+    assert.doesNotMatch(dev, /开发预览|Development Preview|development preview|C SDK \(Preview\)|C SDK preview/, path);
   }
 });
 

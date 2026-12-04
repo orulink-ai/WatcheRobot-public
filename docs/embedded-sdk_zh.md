@@ -1,6 +1,6 @@
 [English](embedded-sdk.md) | 简体中文
 
-# 嵌入式 C SDK（开发预览）
+# 嵌入式 C SDK
 
 使用 C SDK 在 WatcheRobot 的 ESP32-S3 上开发设备端应用，控制屏幕、声音、相机、灯光和身体运动。
 
@@ -18,4 +18,4 @@
 - 首次完整烧录会替换原应用和分区表，可能覆盖设备配置。先确认[硬件、配套固件与备份要求](https://github.com/orulink-ai/WatcheRobot_c_sdk/blob/main/docs/hardware-compatibility.md)，准备可用的恢复镜像；配套版本未确认前不要烧录。
 - 恢复官方功能按[完整恢复流程](flashing_zh.md#full)操作，不能只写回旧应用。
 - 舵机不能读取实际转到的角度；命令坐标和 ACK/DONE 不证明已到位或停止。运动前清空完整行程，遵守[身体控制 API 的安全说明](https://github.com/orulink-ai/WatcheRobot_c_sdk/blob/main/docs/api/body.md)，并观察实际动作。
-- C SDK 当前为**开发预览**，使用前请确认配套固件和硬件要求；软件构建通过不代表实机安全验收通过。
+- 使用前请确认配套固件和硬件要求；软件构建通过不代表实机安全验收通过。

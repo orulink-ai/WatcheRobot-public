@@ -1,6 +1,6 @@
 English | [简体中文](embedded-sdk_zh.md)
 
-# Embedded C SDK (Development Preview)
+# Embedded C SDK
 
 Use the C SDK to build applications on WatcheRobot’s ESP32-S3, working with the screen, audio, camera, lights and body movement.
 
@@ -18,4 +18,4 @@ This path builds standalone ESP32-S3 firmware without the Python SDK or Runtime/
 - A full first flash replaces the application and partition table and may overwrite configuration. Check [hardware, paired firmware and backup requirements](https://github.com/orulink-ai/WatcheRobot_c_sdk/blob/main/docs/hardware-compatibility.md) and obtain usable recovery images first. Do not flash before confirming compatible versions.
 - Restore official functionality using the [complete recovery procedure](flashing.md#full), not by writing only an old application.
 - Servos cannot report their actual angle. Command coordinates and ACK/DONE do not prove arrival or a physical stop. Clear the full travel range, follow the [body API safety instructions](https://github.com/orulink-ai/WatcheRobot_c_sdk/blob/main/docs/api/body.md) and observe actual movement.
-- The C SDK is a **development preview**. Check hardware and paired firmware requirements before use; a successful software build is not hardware safety acceptance.
+- Check hardware and paired firmware requirements before use; a successful software build is not hardware safety acceptance.
