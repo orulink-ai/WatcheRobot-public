@@ -1,6 +1,7 @@
 const groups = [
   ['使用指南', 'User guides', '/', [
     '/guide/getting-started',
+    '/guide/downloads',
     '/products/watcherobot/device-guide',
     '/docs/action-test',
   ]],

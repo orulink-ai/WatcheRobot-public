@@ -6,7 +6,7 @@ This page is for users with a working, assembled robot. Start with power and net
 
 ## 1. Power on and install a client
 
-Use stable power and a safe, level surface. Find phone and desktop downloads in the [device guide](../products/watcherobot/device-guide.md#install-app), choosing the installer for your system.
+Use stable power and a safe, level surface. Get the mobile app (WatcheRobot App) and computer client (Watcher Desktop) from [Software Downloads](downloads.md), choosing the edition and installer for your region and OS (see the [device guide](../products/watcherobot/device-guide.md) for hardware controls).
 
 ## 2. Configure Wi-Fi with a QR code
 

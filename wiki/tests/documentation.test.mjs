@@ -70,7 +70,7 @@ test('resource indexes and support rules use a single sidebar entry in each lang
 });
 
 test('App & Firmware Dev unifies Python SDK, Custom MCP, and C SDK under clickable parent /guide/develop while keeping User guides clean', async () => {
-  const userGuideItems = ['/guide/getting-started', '/products/watcherobot/device-guide', '/docs/action-test'];
+  const userGuideItems = ['/guide/getting-started', '/guide/downloads', '/products/watcherobot/device-guide', '/docs/action-test'];
   const tutorialItems = ['/docs/pcb-fabrication', '/guide/assembly', '/guide/stickers', '/docs/flashing', '/docs/sd-card-assets', '/hardware/'];
   const pythonItems = ['/guide/create-with-agent', '/docs/sdk', '/products/watcherobot/capabilities', '/products/watcherobot/voice'];
   const allRoutes = ['/', ...userGuideItems, '/guide/reproduction', ...tutorialItems, '/guide/develop', '/sdk/', ...pythonItems, '/guide/custom-mcp', '/docs/embedded-sdk', '/guide/marketplace', '/products/watcherobot/community'];
@@ -188,6 +188,31 @@ test('marketplace guide is bilingual, Skill-led, and packages the store-publish 
   for (const ref of ['software-app', 'firmware-app', 'linked-updates', 'troubleshooting']) {
     await access(resolve(root, `wiki/downloads/watche-store-publish/references/${ref}.md`));
   }
+});
+
+test('software downloads page is bilingual with verified CN/Global app & desktop download links and no QR code', async () => {
+  for (const [path, switcher, heading] of [
+    ['wiki/guides/guide/downloads.md', '[English](../en/guide/downloads.md) | 简体中文', '# 软件下载'],
+    ['wiki/guides/en/guide/downloads.md', 'English | [简体中文](../../guide/downloads.md)', '# Software Downloads'],
+  ]) {
+    const content = await read(path);
+    assert.match(content, /^---\r?\npageClass: agent-onboarding\r?\n---/, path);
+    assert.ok(content.includes(switcher), path);
+    assert.match(content, new RegExp(`^${heading}$`, 'm'));
+    assert.match(content, /<SoftwareDownload/);
+    assert.deepEqual([...content.matchAll(/^## .+\{#([^}]+)\}/gm)].map(m => m[1]), ['notes'], path);
+  }
+  const component = await read('wiki/.vitepress/theme/SoftwareDownload.vue');
+  for (const urlPart of [
+    'id6793041548',
+    'com.watcherrobotapp.global',
+    'XFCFsm5M',
+    'download.orulink.cn',
+    'orulink-ai/watcher-desktop-releases',
+  ]) {
+    assert.ok(component.includes(urlPart), `SoftwareDownload.vue missing ${urlPart}`);
+  }
+  assert.doesNotMatch(component, /qr\.ts|qr-svg|扫码安装|Scan to install/);
 });
 
 test('assembly tutorial is bilingual, linked from hardware entry points, and uses published media', async () => {
