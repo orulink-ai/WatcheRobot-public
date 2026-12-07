@@ -32,11 +32,7 @@ Scroll the dial to select a mode. Swipe inward from either edge of the screen to
 
 ## Install a client {#install-app}
 
-[Download the phone app from the public repository Releases](https://github.com/orulink-ai/WatcheRobot-public/releases)
-
-Expand **Assets** in a release containing the phone app, download `watcher-android-*.apk`, and transfer it to your Android phone to install. Firmware-only releases do not include the app; look for an app or bundle release with an APK, not a firmware ZIP. For iOS, use [TestFlight](https://testflight.apple.com/join/XFCFsm5M); availability is determined by TestFlight.
-
-Download Watcher Desktop from Releases too: use the appropriate `.exe` installer for Windows or a `.dmg` matching your Mac's chip architecture. Availability follows the actual assets. APKs, firmware ZIPs, and SDK wheels are not desktop installers.
+Go to [Software Downloads](../../guide/downloads.md) to get the mobile **WatcheRobot App** (Android APK / iOS App Store / TestFlight) and computer **Watcher Desktop** (Windows `.exe` / macOS `.dmg`) installers. Both **Mainland China** and **Overseas (Global)** editions are available there—their accounts and Store catalogs are separate, so choose the edition for your region before installing. Do not treat firmware ZIPs or SDK wheels as client installers.
 
 ## Configure Wi-Fi with a QR code {#wifi}
 
