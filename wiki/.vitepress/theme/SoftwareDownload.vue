@@ -10,8 +10,8 @@ const CN_ANDROID = {
   url: 'https://download.orulink.cn/WatcherRobot/android-ota/releases/v0.4.4/cn/watcher-android-0.4.4.apk',
 };
 const CN_DESKTOP_WINDOWS = {
-  version: '0.3.4',
-  url: 'https://download.orulink.cn/WatcherRobot/desktop/cn/windows-exe-ota/releases/v0.3.4/desktop-cn-v0.3.4-windows-build.20261202.110755/WatcheRobot.Desktop_0.3.4_x64-setup.exe',
+  version: '0.3.5',
+  url: 'https://download.orulink.cn/WatcherRobot/desktop/cn/windows-exe-ota/releases/v0.3.5/desktop-cn-v0.3.5-windows-build.20261207.071631/WatcheRobot.Desktop_0.3.5_x64-setup.exe',
 };
 const CN_DESKTOP_MACOS = {
   version: '0.3.4',
@@ -19,8 +19,8 @@ const CN_DESKTOP_MACOS = {
 };
 
 const GLOBAL_DESKTOP_WINDOWS = {
-  version: '0.3.4',
-  url: 'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/desktop-global-v0.3.4/WatcheRobot.Desktop_0.3.4_x64-setup.exe',
+  version: '0.3.5',
+  url: 'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/desktop-global-v0.3.5/WatcheRobot.Desktop_0.3.5_x64-setup.exe',
 };
 const GLOBAL_DESKTOP_MACOS = {
   version: '0.3.4',
