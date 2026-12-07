@@ -16,18 +16,45 @@ Enable the 2.4 GHz network on a dual-band router. Here, 5 GHz refers to the Wi-F
 
 ## Power and basic controls {#controls}
 
-Press and hold the side dial for about **3 seconds** to power the device on or off.
-
-![Hold the side dial for about 3 seconds to turn power on or off](../../../../../docs/images/device/device-guide/power.webp)
-
-Scroll the dial to select a mode. Swipe inward from either edge of the screen to leave a mode.
+Press and hold the side dial for about **3 seconds** to power the device on or off. From the home screen, swipe left to open the feature menu and rotate the side dial to browse and select a mode; while in the menu or an active mode, swipe right (or swipe inward from the screen edge) to go back or exit.
 
 <div class="device-guide-grid device-guide-controls">
+<div class="device-guide-control-card">
 
-![Scroll the dial to select a device mode](../../../../../docs/images/device/device-guide/mode.webp)
+![Press and hold the side dial for about 3 seconds](../../../../../docs/images/device/device-guide/power.gif)
 
-![Swipe inward from the screen edge to exit a mode](../../../../../docs/images/device/device-guide/exit.webp)
+**Power on / off**
 
+Press and hold the side dial for about 3 seconds.
+
+</div>
+<div class="device-guide-control-card">
+
+![Swipe left from the right side of the home screen to open the menu](../../../../../docs/images/device/device-guide/menu-swipe.gif)
+
+**Swipe left for menu**
+
+Swipe left from the right side of the home screen to open the menu.
+
+</div>
+<div class="device-guide-control-card">
+
+![Rotate the side dial to browse and select a mode](../../../../../docs/images/device/device-guide/menu-select.gif)
+
+**Select from menu**
+
+Rotate the side dial to browse and select a mode.
+
+</div>
+<div class="device-guide-control-card">
+
+![Swipe right from the menu or a mode screen to go back or exit](../../../../../docs/images/device/device-guide/exit-swipe.gif)
+
+**Swipe right to exit**
+
+Swipe right from the menu or a mode screen to go back or exit.
+
+</div>
 </div>
 
 ## Install a client {#install-app}
@@ -46,41 +73,15 @@ On first boot without saved Wi-Fi credentials, the robot opens provisioning auto
 
 Enable phone Bluetooth and grant the app Bluetooth and camera permissions. Scan **inside the WatcheRobot app**, not WeChat or the system camera. The code identifies the robot and does not contain your Wi-Fi password. A connected robot shows network details instead. Use **Disconnect** only to change networks: it clears the saved Wi-Fi credentials.
 
-<div class="device-guide-grid">
-
-![Open Settings on the robot](../../../../../docs/images/device/device-guide/settings.webp)
-
-![Select Wi-Fi in Settings](../../../../../docs/images/device/device-guide/wifi.webp)
-
-![The robot displays its provisioning QR code](../../../../../docs/images/device/device-guide/qr.webp)
-
-</div>
-
 ### 2. Scan with the phone app
 
 Open the app, tap **Scan QR code**, and scan the code on the robot's screen. Wait while the app searches for the device.
-
-<div class="device-guide-grid">
-
-![The Scan QR code button on the app home screen](../../../../../docs/images/device/device-guide/scan.webp)
-
-![The app scans the QR code and searches for the device](../../../../../docs/images/device/device-guide/scanning.webp)
-
-</div>
 
 ### 3. Select a network and connect
 
 Select your **2.4 GHz Wi-Fi network (5 GHz is not supported)**, or tap **Enter network manually** to enter its name. Enter the Wi-Fi password and wait for **Connected successfully**. Confirm **Connected** and an IP address on the robot. A wrong password or timeout is not success; follow the app error to retry.
 
 Provisioning is separate from phone control. After success notification and Bluetooth release by the app, the robot can return home; a manually opened Wi-Fi information page may stay open.
-
-<div class="device-guide-grid">
-
-![Select a Wi-Fi network or enter its name manually](../../../../../docs/images/device/device-guide/network.webp)
-
-![The app confirms that the robot is connected to Wi-Fi](../../../../../docs/images/device/device-guide/connected.webp)
-
-</div>
 
 ::: tip
 Do not provision again if the robot is already on the correct Wi-Fi. Before connecting a computer, make sure it and the robot are on the same local network.
@@ -94,37 +95,19 @@ SDK provisioning is also available; see the local [Python SDK quick start](../..
 2. Open **Desktop Link** on the robot.
 3. Read the six-digit **PAIR CODE** shown on screen.
 
-<div class="device-guide-grid">
-
-![Select Desktop Link on the robot](../../../../../docs/images/device/device-guide/desktop.webp)
-
-![Desktop Link displays a six-digit pairing code while waiting for a computer](../../../../../docs/images/device/device-guide/pair.webp)
-
-</div>
-
 In Watcher Desktop, enter the code when prompted. For SDK access, first follow the [Python SDK installation instructions](../../../../../docs/sdk.md), then run:
 
 ```bash
 watcherobot robot pair 123456
 ```
 
-Replace `123456` with the robot's current code, not the example in the screenshot. Run `watcherobot robot status` to confirm the device is connected; saved pairing alone does not mean it is online. See [Getting started](../../guide/getting-started.md) for the full setup flow.
+Replace `123456` with the robot's current code, not the example code above. Run `watcherobot robot status` to confirm the device is connected; saved pairing alone does not mean it is online. See [Getting started](../../guide/getting-started.md) for the full setup flow.
 
 ## Connect a phone {#phone}
 
 1. Open **Phone Control** on the robot.
 2. Read the **Device ID** on its screen.
 3. Open the phone app, tap **Add Device**, select the matching Device ID, and follow the app prompts.
-
-<div class="device-guide-grid">
-
-![Select Phone Control on the robot](../../../../../docs/images/device/device-guide/phone.webp)
-
-![Phone Control displays the Device ID to match in the app](../../../../../docs/images/device/device-guide/phone-id.webp)
-
-![The Add Device button on the app home screen](../../../../../docs/images/device/device-guide/add-device.webp)
-
-</div>
 
 **Scan QR code** configures Wi-Fi; **Add Device** connects phone control mode. They are different actions.
 
