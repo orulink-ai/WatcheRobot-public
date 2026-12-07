@@ -22,7 +22,7 @@ Whether you enable ready-made community presets or write your own local script, 
 Local custom MCP server (native managed stdio subprocess or Streamable HTTP)
     ↕  Newline-delimited JSON-RPC 2.0 (stdin/stdout) or HTTP / HTTPS (JSON-RPC 2.0)
 Watcher Desktop (AI Tools manager + Hybrid Tool Search routing + LAN TLS proxy)
-    ↕  Encrypted LAN RPC (paired via Desktop Link, same account on same LAN)
+    ↕  Encrypted LAN RPC (auto-connects for same-region, same-account devices on the same LAN)
 WatcheRobot (ESP32 tool catalog proxy)
     ↕  Built-in AI Chat mode
 Cloud model (direct fast-path calls or on-demand search & invoke)
@@ -35,7 +35,7 @@ Cloud model (direct fast-path calls or on-demand search & invoke)
 
 ## 02 · Use: 3-step setup in Watcher Desktop {#desktop-setup}
 
-Before starting, follow [Getting started](getting-started.md) to connect WatcheRobot to Wi-Fi, **complete Desktop Link pairing and confirm the robot is online**, make sure **Watcher Desktop and your robot are signed into the same WatcheRobot account on the same LAN**, and keep Watcher Desktop running. If you plan to use `npx` or `uvx` community presets, install Node.js or uv first (Watcher Desktop shows live runtime preflight status on the **AI Tools** page).
+Before starting, follow [Getting started](getting-started.md) to power on and provision WatcheRobot over Wi-Fi: scanning the QR code in **WatcheRobot App** automatically binds the robot to your account; then sign into the **same WatcheRobot account in the same-region Watcher Desktop on the same LAN** while the robot is online and Watcher Desktop stays running—they auto-connect over encrypted LAN RPC **without switching to Desktop Link mode or entering a six-digit pairing code** (Desktop Link is only for Python SDK / standalone desktop apps). If you plan to use `npx` or `uvx` community presets, install Node.js or uv first (Watcher Desktop shows live runtime preflight status on the **AI Tools** page).
 
 1. **Add an MCP server:** Open **AI Tools** in Watcher Desktop and choose one of three options:
    - **Fastest (zero code):** Pick a built-in community preset from Discover, fill in any guided field (such as an allowed folder or token), and approve the security consent prompt.
@@ -87,7 +87,7 @@ You do not have to author `mcp.json` by hand for common community servers. Watch
 | **Time** | `uvx` | `mcp-server-time` | Optional: IANA timezone (e.g. `UTC` or `Asia/Shanghai`) | **2** | Current time lookup and timezone conversion (`get_current_time`, `convert_time`) |
 | **GitHub** | `npx` | `@modelcontextprotocol/server-github` | Required: personal access token (stored in OS Keychain as `GITHUB_PERSONAL_ACCESS_TOKEN`) | **7** | Repo search, file read, and issue/PR inspection & creation (push/merge/repo-create disabled by default) |
 
-Enabling all 5 presets together exposes **22** high-frequency tools by default—inside the **25-tool** recommended direct budget—and you can toggle individual tools anytime while still reviewing exact commands and env keys in the consent prompt before launch.
+Enabling all 5 presets together exposes **22** high-frequency tools by default—above the **20-tool** direct threshold—so Watcher Desktop automatically switches into **Hybrid Tool Search routing** (up to **12** pinned direct tools invoke in 1 step, while the remaining tools stay reachable via `desktop_mcp_search_tools` and `desktop_mcp_invoke_tool`). To keep every enabled tool on 1-step direct invocation, keep the total enabled count **≤ 20** (and the catalog **≤ 48 KiB**). You can toggle individual tools anytime while still reviewing exact commands and env keys in the consent prompt before launch.
 
 ## 03 · Develop: build with an AI Skill or from scratch {#quickstart}
 
@@ -401,17 +401,17 @@ Key notes: in stateless mode (`sessionIdGenerator: undefined`), create a fresh `
 
 Because WatcheRobot invokes desktop tools across a local proxy and cloud model, keep tool definitions concise, fast, and predictable:
 
-- **Use short English names:** Pick concise snake-case names (such as status checks or note searches), avoid colliding with built-in integrations (feishu, netease, obsidian, codex), and keep the service name and tool name combined at 43 characters or fewer so aliases stay under hardware limits.
+- **Use short English names:** Pick concise snake-case names (such as status checks or note searches), avoid colliding with built-in integrations (feishu, netease, obsidian, codex), and keep `<provider>` + `<tool>` combined at **≤ 43 characters** (alias **≤ 63 characters**) so tools work identically across both China (JoyInside) and Overseas (Xiaozhi) firmware and remain eligible for Hybrid pinned direct exposure.
 - **Document triggers and defaults in descriptions:** State when to call the tool, what it returns, and any parameter formats or defaults inside the text description rather than relying on JSON schema defaults.
 - **Keep inputs flat and standard output clean:** Stick to top-level string, integer, number, boolean, or enum parameters; in local command servers, never print logs to standard output—route all diagnostics to `stderr`.
 - **Split slow jobs into submit and check tools:** Single tool calls time out after roughly 10 seconds, so builds, slow queries, or scraping tasks should immediately return a task ID and provide a follow-up status tool.
-- **Return brief results and focus on high-value tools:** Keep replies short and well under the hardware **64 KiB** cap instead of returning binary blobs, full HTML pages, or wide logs; aim for 3 to 10 focused tools per server and keep active tools around 25 or fewer.
+- **Return brief results and focus on high-value tools:** Keep replies short and well under the hardware **64 KiB** cap instead of returning binary blobs, full HTML pages, or wide logs; aim for 3 to 10 focused tools per server, and keep active tools **≤ 20** (and catalog **≤ 48 KiB**) when you want 1-step direct invocation rather than Hybrid Tool Search routing.
 
 ## 04 · Import to Desktop and share with others {#publish-and-share}
 
 Unlike desktop Python apps or ESP32-S3 firmware, custom MCP servers do **not** have a separate Store upload CLI or catalog—the [App & Firmware Store Publishing Guide](marketplace.md) covers desktop apps and firmware packages only. Depending on who will use your MCP server, choose one of two routes:
 
-- **For your own computer and robot:** Import your configuration or HTTP endpoint on the **AI Tools** page in Watcher Desktop and click sync; whenever you edit your tools, click refresh and sync again so the paired robot receives the latest list.
+- **For your own computer and robot:** Import your configuration or HTTP endpoint on the **AI Tools** page in Watcher Desktop and click sync; whenever you edit your tools, click refresh and sync again so your same-region, same-account online robot on the same LAN automatically receives the latest list (no Desktop Link pairing needed).
 - **Sharing with a team or the community:**
   1. **Publish to npm or PyPI:** Package your MCP server so others can run it from a single `npx` or `uvx` configuration block pasted into Watcher Desktop.
   2. **Host a shared HTTP endpoint:** Deploy your Streamable HTTP server behind HTTPS and Bearer token authentication, then share the URL and token with teammates to add in Watcher Desktop.
@@ -468,14 +468,14 @@ Expand the sections below if you are implementing a custom gateway or diagnosing
 
 :::
 
-::: details Shared robot (ESP32) hardware budgets
+::: details Shared robot (ESP32) hardware budgets and firmware differences
 
-| Limit | Hardware / sync budget | Notes |
+| Limit | Hardware / sync budget | Notes (China JoyInside vs Overseas Xiaozhi) |
 | --- | --- | --- |
-| Single LAN RPC budget | **64 KiB** (`65,536` bytes) | Covers combined `tools/list` and single `tools/call` responses |
-| Single normalized tool size | **≤ 5,984 bytes** | Exceeding this causes ESP32 to drop the catalog |
-| Tool count and direct budget | Hardware max **128 tools**; recommended **≤ 25 tools** | **> 20 tools** or **> 48 KiB** switches to Hybrid Tool Search routing |
-| Alias length limit | Desktop truncates at **64 chars**; ESP32 validates **≤ 63 chars** | Keep `<provider>` + `<tool>` at **≤ 43 chars** combined |
+| Shared LAN RPC hard cap | **64 KiB** (`65,536` bytes) | Shared upper bound on both China and Overseas firmware for `tools/list` pages and single `tools/call` responses |
+| Single normalized tool size | **≤ 5,984 bytes** (cross-region & Hybrid pinning limit) | **Mainland China firmware (JoyInside):** uses a `6,144`-byte soft page target and still emits a single tool exceeding `5,984` bytes on its **own standalone page** as long as the response stays **≤ 64 KiB**. **Overseas firmware (Xiaozhi / Global):** enforces **≤ 5,984 bytes**; in Direct mode an oversized entry causes the overseas device proxy to silently ignore the desktop tool catalog for that session (built-in robot features remain unaffected), whereas in Hybrid mode Watcher Desktop skips pinning oversized entries and keeps them reachable via `desktop_mcp_search_tools` / `desktop_mcp_invoke_tool` |
+| Tool count and direct threshold | Direct mode **≤ 20 tools** (and **≤ 48 KiB**); Overseas max **128 tools** | **> 20 tools** or **> 48 KiB** automatically switches to **Hybrid Tool Search routing** (up to **12** pinned direct tools + local search and invoke) |
+| Alias length limit | Desktop truncates at **64 chars**; Overseas (Xiaozhi) validates **≤ 63 chars** | **China firmware (JoyInside)** has no 63-char alias cap; keep `<provider>` + `<tool>` combined **≤ 43 chars** (alias ≤ 63 chars) so tools work identically across both editions and remain eligible for Hybrid pinned direct exposure |
 
 1. HTTP redirects are disabled: enter `/mcp/` directly if your server redirects `/mcp` to `/mcp/`.
 2. Every `tools/list` entry must have a **non-empty string `name`** and **JSON object `inputSchema`**, with at least one valid tool.
@@ -608,7 +608,7 @@ curl -sS -X POST "$ENDPOINT" \
 | `MCP server returned HTTP 401 / 403` | Missing, expired, or mismatched Bearer token | Re-check the token in Watcher Desktop (the client sends `Authorization: Bearer <token>` automatically) |
 | `Invalid MCP tool definition` or `mcp_no_tools` | Tool lacks a non-empty `name` or object `inputSchema`, or `tools/list` is empty | Inspect `tools/list` locally and ensure at least one valid tool is returned |
 | `MCP response is too large` | Desktop ↔ upstream message exceeded **512 KB**, or `tools/call` output exceeded ESP32's **64 KiB** cap | Summarize, paginate, or trim fields before returning |
-| Enabled in Watcher Desktop, but the robot cannot see or find a tool | (1) Not paired via Desktop Link or firewall blocks LAN proxy; (2) Single tool > `5,984` bytes or mapped alias hits **64 chars** (over ESP32's 63-char check); (3) With > 20 enabled tools, Hybrid mode placed a long-tail tool behind search | Verify same-LAN Desktop Link pairing, shorten oversized names/descriptions; reference the service name or intent in your prompt so `desktop_mcp_search_tools` finds it, or click **Sync tools** and wait up to 30 s / restart the robot session |
+| Enabled in Watcher Desktop, but the robot cannot see or find a tool | (1) Same-region Watcher Desktop and the App-provisioned robot are not signed into the same WatcheRobot account, not online on the same LAN, or firewall blocks LAN RPC (no Desktop Link pairing needed); (2) On Overseas firmware (Xiaozhi), Direct mode silently ignores the desktop catalog if any tool exceeds `5,984` bytes or its alias exceeds `63` chars, while Hybrid mode skips pinning oversized entries (China JoyInside firmware delivers > `5,984`-byte tools on a standalone page if ≤ `64 KiB`); (3) With > 20 enabled tools or > 48 KiB, Hybrid mode placed a long-tail tool behind local search | Verify same-region account binding, same-LAN online status, and firewall access (no Desktop Link needed); keep `<provider>` + `<tool>` at **≤ 43 chars** and each tool **≤ 5,984 bytes**; in Hybrid mode mention the service name or intent so `desktop_mcp_search_tools` retrieves it, or click **Sync tools** and wait / re-enter **AI Chat** |
 
 ## Related guides {#related}
 

@@ -144,6 +144,10 @@ test('App & Firmware Dev unifies Python SDK, Custom MCP, and C SDK under clickab
     const visualGuide = hub.split('{#visual-guide}')[1]?.split('\n## ')[0] ?? '';
     assert.match(visualGuide, /Desktop Link/, `${path} #visual-guide missing Desktop Link`);
     assert.match(visualGuide, /在线|online/i, `${path} #visual-guide missing online check`);
+    const customMcpFlow = visualGuide.split('custom-mcp.md')[1]?.split('3. C SDK')[0] ?? '';
+    assert.match(customMcpFlow, /同一.*账号|same.*account/i, `${path} #visual-guide Custom MCP missing same-account check`);
+    assert.match(customMcpFlow, /局域网|LAN/i, `${path} #visual-guide Custom MCP missing LAN check`);
+    assert.match(customMcpFlow, /无需.*Desktop Link|no Desktop Link/i, `${path} #visual-guide Custom MCP must state no Desktop Link pairing needed`);
   }
 });
 
