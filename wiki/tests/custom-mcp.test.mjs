@@ -139,6 +139,13 @@ test('custom MCP developer guide is bilingual, covers shipped HTTP + native stdi
       `${path} still contains blanket ESP32 drop-catalog claim`,
     );
 
+    // HTTP template security hardening & safe bridge flags.
+    assert.match(text, /\btimingSafeEqual\b/, `${path} HTTP template missing timingSafeEqual`);
+    assert.match(text, /\bALLOWED_HOSTS\b/, `${path} HTTP template missing ALLOWED_HOSTS DNS rebinding guard`);
+    assert.match(text, /\bMCP_BEARER_TOKEN\b/, `${path} HTTP template missing MCP_BEARER_TOKEN`);
+    assert.match(text, /!IS_LOOPBACK\s*&&\s*!API_TOKEN/, `${path} HTTP template missing !IS_LOOPBACK && !API_TOKEN guard`);
+    assert.doesNotMatch(text, /--pass-environment/, `${path} must not contain --pass-environment`);
+
     // Public-repo hygiene: zero internal repo names, internal files, private links, product IDs, local paths, or ports.
     assert.doesNotMatch(
       text,

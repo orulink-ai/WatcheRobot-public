@@ -333,12 +333,34 @@ npm install @modelcontextprotocol/sdk express zod
 ```
 
 ```ts
+import crypto from "node:crypto";
 import express from "express";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
 
-const API_TOKEN = process.env.MCP_BEARER_TOKEN ?? "";
+const HOST = process.env.MCP_HOST ?? "127.0.0.1";
+const PORT = Number(process.env.MCP_PORT ?? 8787);
+const API_TOKEN = process.env.MCP_BEARER_TOKEN?.trim() ?? "";
+const IS_LOOPBACK = HOST === "127.0.0.1" || HOST === "localhost" || HOST === "::1";
+
+if (!IS_LOOPBACK && !API_TOKEN) {
+  throw new Error("MCP_BEARER_TOKEN is required when binding to a non-loopback host");
+}
+
+const EXPECTED_AUTH = API_TOKEN ? Buffer.from(`Bearer ${API_TOKEN}`) : null;
+const ALLOWED_HOSTS = new Set(
+  (process.env.MCP_ALLOWED_HOSTS ?? `127.0.0.1:${PORT},localhost:${PORT},[::1]:${PORT}`)
+    .split(",")
+    .map((h) => h.trim())
+    .filter(Boolean),
+);
+
+function isAuthorized(header: string | undefined): boolean {
+  if (!EXPECTED_AUTH) return true;
+  const actual = Buffer.from(header ?? "");
+  return actual.length === EXPECTED_AUTH.length && crypto.timingSafeEqual(actual, EXPECTED_AUTH);
+}
 
 function createServer() {
   const server = new McpServer({ name: "workspace-helper", version: "1.0.0" });
@@ -368,7 +390,11 @@ const app = express();
 app.use(express.json({ limit: "512kb" }));
 
 app.post("/mcp", async (req, res) => {
-  if (API_TOKEN && req.header("authorization") !== `Bearer ${API_TOKEN}`) {
+  if (!ALLOWED_HOSTS.has(req.header("host") ?? "")) {
+    res.status(403).json({ error: "forbidden host" });
+    return;
+  }
+  if (!isAuthorized(req.header("authorization"))) {
     res.status(401).json({ error: "unauthorized" });
     return;
   }
@@ -388,12 +414,15 @@ app.post("/mcp", async (req, res) => {
   await transport.handleRequest(req, res, req.body);
 });
 
-app.listen(8787, "127.0.0.1", () => {
-  console.log("MCP server listening on http://127.0.0.1:8787/mcp");
+app.listen(PORT, HOST, () => {
+  console.log(`MCP server listening on http://${HOST}:${PORT}/mcp`);
+  if (!API_TOKEN) {
+    console.warn("WARNING: MCP_BEARER_TOKEN is unset; set it before exposing outside localhost.");
+  }
 });
 ```
 
-接入要点：无状态模式（`sessionIdGenerator: undefined`）需在每次 `POST /mcp` 请求新建 `transport` 与 `server`；有状态模式需返回 `Mcp-Session-Id` 并支持 `DELETE /mcp`（或返回 `405`）。开启 `enableJsonResponse: true` 最便于用 `curl` 调试；参数默认值请写入 `.describe(...)`，因为桌面端转发时会剥离 `inputSchema` 中的 `default` 字段。
+接入要点：无状态模式（`sessionIdGenerator: undefined`）需在每次 `POST /mcp` 请求新建 `transport` 与 `server`；有状态模式需返回 `Mcp-Session-Id` 并支持 `DELETE /mcp`（或返回 `405`）。开启 `enableJsonResponse: true` 最便于用 `curl` 调试；参数默认值请写入 `.describe(...)`，因为桌面端转发时会剥离 `inputSchema` 中的 `default` 字段。部署在反向代理后或绑定非回环地址时，务必设置 `MCP_BEARER_TOKEN`（非回环绑定未配置时会拒绝启动）并按实际访问域名配置 `MCP_ALLOWED_HOSTS`。
 
 :::
 
@@ -503,12 +532,12 @@ npx -y supergateway \
 - **`mcp-proxy`（Python / `uvx`）**：
 
 ```bash
-uvx mcp-proxy --host 127.0.0.1 --port 8788 --pass-environment -- \
+uvx mcp-proxy --host 127.0.0.1 --port 8788 -- \
   uvx mcp-server-time --local-timezone Asia/Shanghai
 ```
 
 ::: warning 桥接服务的网络安全提醒
-若对外暴露 HTTP 桥接端口，请前置反向代理并开启 HTTPS 与 Bearer Token 鉴权；本机调试请限制绑定 `127.0.0.1`。
+若对外暴露 HTTP 桥接端口，请前置反向代理并开启 HTTPS 与 Bearer Token 鉴权；本机调试请限制绑定 `127.0.0.1`。不要透传整个 Shell 环境变量，如有需要请仅显式传入必需的单个变量（`-e KEY=VALUE`），也不要在公共 Wi-Fi 或共享局域网暴露未鉴权的桥接端口（如 `supergateway`）。
 :::
 
 ## 本地调试与排障 {#testing-and-troubleshooting}

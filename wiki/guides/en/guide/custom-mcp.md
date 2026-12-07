@@ -333,12 +333,34 @@ npm install @modelcontextprotocol/sdk express zod
 ```
 
 ```ts
+import crypto from "node:crypto";
 import express from "express";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
 
-const API_TOKEN = process.env.MCP_BEARER_TOKEN ?? "";
+const HOST = process.env.MCP_HOST ?? "127.0.0.1";
+const PORT = Number(process.env.MCP_PORT ?? 8787);
+const API_TOKEN = process.env.MCP_BEARER_TOKEN?.trim() ?? "";
+const IS_LOOPBACK = HOST === "127.0.0.1" || HOST === "localhost" || HOST === "::1";
+
+if (!IS_LOOPBACK && !API_TOKEN) {
+  throw new Error("MCP_BEARER_TOKEN is required when binding to a non-loopback host");
+}
+
+const EXPECTED_AUTH = API_TOKEN ? Buffer.from(`Bearer ${API_TOKEN}`) : null;
+const ALLOWED_HOSTS = new Set(
+  (process.env.MCP_ALLOWED_HOSTS ?? `127.0.0.1:${PORT},localhost:${PORT},[::1]:${PORT}`)
+    .split(",")
+    .map((h) => h.trim())
+    .filter(Boolean),
+);
+
+function isAuthorized(header: string | undefined): boolean {
+  if (!EXPECTED_AUTH) return true;
+  const actual = Buffer.from(header ?? "");
+  return actual.length === EXPECTED_AUTH.length && crypto.timingSafeEqual(actual, EXPECTED_AUTH);
+}
 
 function createServer() {
   const server = new McpServer({ name: "workspace-helper", version: "1.0.0" });
@@ -368,7 +390,11 @@ const app = express();
 app.use(express.json({ limit: "512kb" }));
 
 app.post("/mcp", async (req, res) => {
-  if (API_TOKEN && req.header("authorization") !== `Bearer ${API_TOKEN}`) {
+  if (!ALLOWED_HOSTS.has(req.header("host") ?? "")) {
+    res.status(403).json({ error: "forbidden host" });
+    return;
+  }
+  if (!isAuthorized(req.header("authorization"))) {
     res.status(401).json({ error: "unauthorized" });
     return;
   }
@@ -388,12 +414,15 @@ app.post("/mcp", async (req, res) => {
   await transport.handleRequest(req, res, req.body);
 });
 
-app.listen(8787, "127.0.0.1", () => {
-  console.log("MCP server listening on http://127.0.0.1:8787/mcp");
+app.listen(PORT, HOST, () => {
+  console.log(`MCP server listening on http://${HOST}:${PORT}/mcp`);
+  if (!API_TOKEN) {
+    console.warn("WARNING: MCP_BEARER_TOKEN is unset; set it before exposing outside localhost.");
+  }
 });
 ```
 
-Key notes: in stateless mode (`sessionIdGenerator: undefined`), create a fresh `McpServer` and `StreamableHTTPServerTransport` per `POST /mcp`; in stateful mode, return `Mcp-Session-Id` and support `DELETE /mcp` (or `405`). Setting `enableJsonResponse: true` makes `curl` checks simpler, and defaults should be documented in `.describe(...)` because `default` fields are stripped from `inputSchema`.
+Key notes: in stateless mode (`sessionIdGenerator: undefined`), create a fresh `McpServer` and `StreamableHTTPServerTransport` per `POST /mcp`; in stateful mode, return `Mcp-Session-Id` and support `DELETE /mcp` (or `405`). Setting `enableJsonResponse: true` makes `curl` checks simpler, and defaults should be documented in `.describe(...)` because `default` fields are stripped from `inputSchema`. When deploying behind a reverse proxy or binding to a non-loopback host, set `MCP_BEARER_TOKEN` (non-loopback startup fails closed without it) and configure `MCP_ALLOWED_HOSTS` for your allowed hostnames.
 
 :::
 
@@ -503,12 +532,12 @@ npx -y supergateway \
 - **`mcp-proxy` (Python / `uvx`):**
 
 ```bash
-uvx mcp-proxy --host 127.0.0.1 --port 8788 --pass-environment -- \
+uvx mcp-proxy --host 127.0.0.1 --port 8788 -- \
   uvx mcp-server-time --local-timezone UTC
 ```
 
 ::: warning Network security note for bridged HTTP servers
-Place any externally reachable HTTP bridge behind HTTPS and Bearer token auth. For local testing, bind to `127.0.0.1`.
+Place any externally reachable HTTP bridge behind HTTPS and Bearer token auth. For local testing, bind to `127.0.0.1`. Pass only individual required environment variables explicitly (`-e KEY=VALUE`) instead of forwarding your entire shell environment, and never expose unauthenticated bridge ports (such as `supergateway`) on public Wi-Fi or shared LANs.
 :::
 
 ## Local debugging and troubleshooting {#testing-and-troubleshooting}
