@@ -213,6 +213,26 @@ test('software downloads page is bilingual with verified CN/Global app & desktop
     assert.ok(component.includes(urlPart), `SoftwareDownload.vue missing ${urlPart}`);
   }
   assert.doesNotMatch(component, /qr\.ts|qr-svg|扫码安装|Scan to install/);
+  assert.doesNotMatch(component, /\bfetch\s*\(|android-update\.json|latest\.json/);
+  assert.doesNotMatch(component, /class="version-pill"/);
+
+  const directInstallerBlocks = [
+    ...component.matchAll(/\{\s*version:\s*['"]([^'"]+)['"]\s*,\s*url:\s*['"]([^'"]+)['"]\s*,?\s*\}/gs),
+  ];
+  assert.equal(directInstallerBlocks.length, 5, 'Expected exactly 5 direct installer { version, url } definitions');
+
+  const namedInstallers = [
+    ...component.matchAll(
+      /\bconst\s+(CN_ANDROID|CN_DESKTOP_WINDOWS|CN_DESKTOP_MACOS|GLOBAL_DESKTOP_WINDOWS|GLOBAL_DESKTOP_MACOS)\b[^=]*=\s*\{\s*version:\s*['"]([^'"]+)['"]\s*,\s*url:\s*['"]([^'"]+)['"]\s*,?\s*\}/gs,
+    ),
+  ];
+  assert.deepEqual(
+    namedInstallers.map(match => match[1]).sort(),
+    ['CN_ANDROID', 'CN_DESKTOP_MACOS', 'CN_DESKTOP_WINDOWS', 'GLOBAL_DESKTOP_MACOS', 'GLOBAL_DESKTOP_WINDOWS'],
+  );
+  for (const [, name, version, url] of namedInstallers) {
+    assert.ok(url.includes(version), `${name} URL (${url}) must contain version ${version}`);
+  }
 });
 
 test('assembly tutorial is bilingual, linked from hardware entry points, and uses published media', async () => {

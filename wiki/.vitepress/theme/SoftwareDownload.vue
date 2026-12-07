@@ -5,37 +5,33 @@ const props = defineProps<{ english?: boolean }>();
 
 type Region = 'cn' | 'global';
 
-const CN_ANDROID_FALLBACK = {
+const CN_ANDROID = {
   version: '0.4.4',
   url: 'https://download.orulink.cn/WatcherRobot/android-ota/releases/v0.4.4/cn/watcher-android-0.4.4.apk',
 };
-const CN_DESKTOP_WIN_FALLBACK = {
+const CN_DESKTOP_WINDOWS = {
   version: '0.3.4',
   url: 'https://download.orulink.cn/WatcherRobot/desktop/cn/windows-exe-ota/releases/v0.3.4/desktop-cn-v0.3.4-windows-build.20261202.110755/WatcheRobot.Desktop_0.3.4_x64-setup.exe',
 };
-const CN_DESKTOP_MAC_FALLBACK =
-  'https://download.orulink.cn/WatcherRobot/desktop/cn/macos-dmg-ota/releases/v0.3.4/desktop-cn-v0.3.4-macos-build.20261202.105805/Watcher.Desktop.CN_0.3.4_aarch64.dmg';
+const CN_DESKTOP_MACOS = {
+  version: '0.3.4',
+  url: 'https://download.orulink.cn/WatcherRobot/desktop/cn/macos-dmg-ota/releases/v0.3.4/desktop-cn-v0.3.4-macos-build.20261202.105805/Watcher.Desktop.CN_0.3.4_aarch64.dmg',
+};
+
+const GLOBAL_DESKTOP_WINDOWS = {
+  version: '0.3.4',
+  url: 'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/desktop-global-v0.3.4/WatcheRobot.Desktop_0.3.4_x64-setup.exe',
+};
+const GLOBAL_DESKTOP_MACOS = {
+  version: '0.3.4',
+  url: 'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/desktop-global-v0.3.4/Watcher.Desktop.Global_0.3.4_aarch64.dmg',
+};
 
 const GLOBAL_APP_STORE_URL = 'https://apps.apple.com/app/id6793041548';
 const GLOBAL_GOOGLE_PLAY_URL = 'https://play.google.com/store/apps/details?id=com.watcherrobotapp.global';
 const CN_TESTFLIGHT_URL = 'https://testflight.apple.com/join/XFCFsm5M';
 
-const GLOBAL_DESKTOP_VERSION = '0.3.4';
-const GLOBAL_DESKTOP_WIN_URL =
-  'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/desktop-global-v0.3.4/WatcheRobot.Desktop_0.3.4_x64-setup.exe';
-const GLOBAL_DESKTOP_MAC_URL =
-  'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/desktop-global-v0.3.4/Watcher.Desktop.Global_0.3.4_aarch64.dmg';
-
-const CN_ANDROID_MANIFEST = 'https://download.orulink.cn/WatcherRobot/android-ota/stable/cn/android-update.json';
-const CN_WINDOWS_MANIFEST = 'https://download.orulink.cn/WatcherRobot/desktop/cn/windows-exe-ota/stable/latest.json';
-
 const region = ref<Region>(props.english ? 'global' : 'cn');
-
-const cnAndroidVersion = ref(CN_ANDROID_FALLBACK.version);
-const cnAndroidUrl = ref(CN_ANDROID_FALLBACK.url);
-const cnWinVersion = ref(CN_DESKTOP_WIN_FALLBACK.version);
-const cnWinUrl = ref(CN_DESKTOP_WIN_FALLBACK.url);
-const cnMacUrl = ref(CN_DESKTOP_MAC_FALLBACK);
 
 watch(
   () => props.english,
@@ -54,8 +50,8 @@ const mobileOptions = computed(() => {
     return [
       {
         eyebrow: props.english ? 'Android Official APK' : 'Android 官方安装包',
-        title: props.english ? `Download APK (v${cnAndroidVersion.value})` : `直接下载 APK (v${cnAndroidVersion.value})`,
-        url: cnAndroidUrl.value,
+        title: props.english ? `Download APK (v${CN_ANDROID.version})` : `直接下载 APK (v${CN_ANDROID.version})`,
+        url: CN_ANDROID.url,
         icon: 'android' as const,
         download: true,
       },
@@ -89,67 +85,20 @@ const mobileOptions = computed(() => {
 const desktopDownloads = computed(() => {
   if (region.value === 'cn') {
     return {
-      version: cnWinVersion.value,
-      windowsUrl: cnWinUrl.value,
-      macosUrl: cnMacUrl.value,
+      windows: CN_DESKTOP_WINDOWS,
+      macos: CN_DESKTOP_MACOS,
     };
   }
   return {
-    version: GLOBAL_DESKTOP_VERSION,
-    windowsUrl: GLOBAL_DESKTOP_WIN_URL,
-    macosUrl: GLOBAL_DESKTOP_MAC_URL,
+    windows: GLOBAL_DESKTOP_WINDOWS,
+    macos: GLOBAL_DESKTOP_MACOS,
   };
 });
 
-async function fetchJsonQuietly(url: string): Promise<Record<string, unknown> | null> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 2500);
-  try {
-    const response = await fetch(url, { signal: controller.signal, cache: 'no-store' });
-    if (!response.ok) return null;
-    const data = await response.json();
-    return data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-function isAllowedCnUrl(value: unknown): value is string {
-  return typeof value === 'string' && value.startsWith('https://download.orulink.cn/');
-}
-
-onMounted(async () => {
+onMounted(() => {
   const queryRegion = new URLSearchParams(window.location.search).get('region');
   if (queryRegion === 'cn' || queryRegion === 'global') {
     region.value = queryRegion;
-  }
-
-  const [androidManifest, windowsManifest] = await Promise.all([
-    fetchJsonQuietly(CN_ANDROID_MANIFEST),
-    fetchJsonQuietly(CN_WINDOWS_MANIFEST),
-  ]);
-
-  if (androidManifest) {
-    const ver = androidManifest.versionName ?? androidManifest.version;
-    const url = androidManifest.apkUrl ?? androidManifest.downloadUrl ?? androidManifest.url;
-    if (typeof ver === 'string' && /^\d+\.\d+\.\d+/.test(ver)) cnAndroidVersion.value = ver.replace(/^v/, '');
-    if (isAllowedCnUrl(url)) cnAndroidUrl.value = url;
-  }
-
-  if (windowsManifest) {
-    const ver = windowsManifest.version;
-    if (typeof ver === 'string' && /^\d+\.\d+\.\d+/.test(ver)) cnWinVersion.value = ver.replace(/^v/, '');
-    const platforms = windowsManifest.platforms;
-    if (platforms && typeof platforms === 'object') {
-      const win64 = (platforms as Record<string, unknown>)['windows-x86_64'];
-      if (win64 && typeof win64 === 'object' && isAllowedCnUrl((win64 as Record<string, unknown>).url)) {
-        cnWinUrl.value = (win64 as Record<string, unknown>).url as string;
-      }
-    } else if (isAllowedCnUrl(windowsManifest.url)) {
-      cnWinUrl.value = windowsManifest.url;
-    }
   }
 });
 </script>
@@ -235,10 +184,7 @@ onMounted(async () => {
 
       <section class="download-card">
         <div class="card-head">
-          <div class="title-group">
-            <h3>Watcher Desktop</h3>
-            <span class="version-pill">v{{ desktopDownloads.version }}</span>
-          </div>
+          <h3>Watcher Desktop</h3>
           <span class="edition-pill">{{ region === 'cn' ? (english ? 'China Edition' : '中国大陆版') : 'Global' }}</span>
         </div>
         <p class="card-desc">
@@ -252,7 +198,7 @@ onMounted(async () => {
         <div class="desktop-grid">
           <a
             class="desktop-btn"
-            :href="desktopDownloads.windowsUrl"
+            :href="desktopDownloads.windows.url"
             target="_blank"
             rel="noopener noreferrer"
             download
@@ -262,13 +208,13 @@ onMounted(async () => {
             </svg>
             <span class="desktop-copy">
               <span class="desktop-os">Windows</span>
-              <span class="desktop-meta">{{ english ? 'x64 Installer (.exe)' : 'x64 安装包 (.exe)' }}</span>
+              <span class="desktop-meta">{{ english ? `x64 Installer (.exe) · v${desktopDownloads.windows.version}` : `x64 安装包 (.exe) · v${desktopDownloads.windows.version}` }}</span>
             </span>
           </a>
 
           <a
             class="desktop-btn"
-            :href="desktopDownloads.macosUrl"
+            :href="desktopDownloads.macos.url"
             target="_blank"
             rel="noopener noreferrer"
             download
@@ -278,7 +224,7 @@ onMounted(async () => {
             </svg>
             <span class="desktop-copy">
               <span class="desktop-os">macOS</span>
-              <span class="desktop-meta">Apple Silicon (.dmg)</span>
+              <span class="desktop-meta">Apple Silicon (.dmg) · v{{ desktopDownloads.macos.version }}</span>
             </span>
           </a>
         </div>
@@ -369,13 +315,6 @@ onMounted(async () => {
   margin-bottom: 8px;
 }
 
-.title-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
 .card-head h3 {
   margin: 0;
   color: var(--vp-c-text-1);
@@ -384,7 +323,6 @@ onMounted(async () => {
   line-height: 1.3;
 }
 
-.version-pill,
 .edition-pill {
   padding: 2px 9px;
   border: 1px solid var(--vp-c-divider);
