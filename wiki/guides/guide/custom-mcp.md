@@ -22,7 +22,7 @@ WatcheRobot 出厂自带嵌入式的**AI 对话模式（AI Chat）**——设备
 本地自定义 MCP 服务（原生受管 stdio 子进程 或 Streamable HTTP）
     ↕  换行分隔 JSON-RPC 2.0 (stdin/stdout) 或 HTTP / HTTPS (JSON-RPC 2.0)
 Watcher Desktop（AI 工具管理 + 混合 Tool Search 路由 + 局域网 TLS 代理）
-    ↕  局域网加密 RPC（同账号同局域网，已通过 Desktop Link 配对）
+    ↕  局域网加密 RPC（同区域同账号、同局域网在线自动直连）
 WatcheRobot（ESP32 工具目录代理）
     ↕  机器人内置 AI 对话模式（AI Chat）
 云端对话模型（直接调用高频工具，或按需检索并调用长尾工具）
@@ -35,7 +35,7 @@ WatcheRobot（ESP32 工具目录代理）
 
 ## 02 · 使用：3 步在 Watcher Desktop 中接入 {#desktop-setup}
 
-开始前请先按[快速开始](./getting-started.md)完成机器人配网和 **Desktop Link** 配对并确认设备在线，确保**电脑端的 Watcher Desktop 与机器人登录同一个 WatcheRobot 账号、处在同一局域网下**，且 Watcher Desktop 保持运行。若需使用社区预设，请确认电脑已安装 Node.js 或 uv（可在桌面端 **AI 工具**页查看运行时预检状态）。
+开始前请先按[快速开始](./getting-started.md)完成机器人开机与 Wi-Fi 配网：通过手机端 **WatcheRobot App** 给机器人扫码配网时会自动完成账号绑定；随后确保**同区域的 Watcher Desktop 与手机扫码登录同一个 WatcheRobot 账号、电脑与机器人处于同一局域网并保持在线**即可自动建立局域网加密连接，**无需将机器人切到 Desktop Link 模式或输入六位配对码**（Desktop Link 仅用于 Python SDK 或独立桌面应用）。若需使用社区预设，请确认电脑已安装 Node.js 或 uv（可在桌面端 **AI 工具**页查看运行时预检状态）。
 
 1. **添加 MCP 服务**：打开 Watcher Desktop 的 **AI 工具**页面，按你的来源任选一种方式：
    - **最快（零代码）**：在发现列表一键安装内置社区预设，按提示填写允许访问的目录或令牌，在安全确认弹窗勾选确认即可。
@@ -87,7 +87,7 @@ WatcheRobot（ESP32 工具目录代理）
 | **Time** | `uvx` | `mcp-server-time` | 可选：IANA 时区（如 `Asia/Shanghai`） | **2 个** | 查询指定时区当前时间与跨时区换算（`get_current_time`、`convert_time`） |
 | **GitHub** | `npx` | `@modelcontextprotocol/server-github` | 必填：个人访问令牌（存入 OS Keychain 的 `GITHUB_PERSONAL_ACCESS_TOKEN`） | **7 个** | 仓库搜索、文件读取、Issue 与 PR 查询/提单（默认关闭推送/合并/建库等高风险动作） |
 
-5 个预设全部开启时默认共启用 **22 个**高频工具（低于 **25 个**推荐直出预算），你随时可以在每个预设的详情页按需开关单个工具；点击一键安装后仍会弹出安全确认框展示完整命令与环境变量键名。
+5 个预设全部开启时默认共启用 **22 个**高频工具，已超过 **20 个**工具直出阈值，因此会自动切入**混合 Tool Search 路由**（最多 **12 个**高频置顶工具支持 1 步直调，其余长尾工具通过 `desktop_mcp_search_tools` 与 `desktop_mcp_invoke_tool` 本地检索并调用）。若希望所有已启用工具全部保持 1 步直出，可将同时启用的工具总数控制在 **≤ 20 个**（且目录 **≤ 48 KiB**）；你随时可以在每个预设的详情页按需开关单个工具，点击一键安装后仍会弹出安全确认框展示完整命令与环境变量键名。
 
 ## 03 · 开发：用 AI Skill 辅助开发，或手动编写 {#quickstart}
 
@@ -333,12 +333,34 @@ npm install @modelcontextprotocol/sdk express zod
 ```
 
 ```ts
+import crypto from "node:crypto";
 import express from "express";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
 
-const API_TOKEN = process.env.MCP_BEARER_TOKEN ?? "";
+const HOST = process.env.MCP_HOST ?? "127.0.0.1";
+const PORT = Number(process.env.MCP_PORT ?? 8787);
+const API_TOKEN = process.env.MCP_BEARER_TOKEN?.trim() ?? "";
+const IS_LOOPBACK = HOST === "127.0.0.1" || HOST === "localhost" || HOST === "::1";
+
+if (!IS_LOOPBACK && !API_TOKEN) {
+  throw new Error("MCP_BEARER_TOKEN is required when binding to a non-loopback host");
+}
+
+const EXPECTED_AUTH = API_TOKEN ? Buffer.from(`Bearer ${API_TOKEN}`) : null;
+const ALLOWED_HOSTS = new Set(
+  (process.env.MCP_ALLOWED_HOSTS ?? `127.0.0.1:${PORT},localhost:${PORT},[::1]:${PORT}`)
+    .split(",")
+    .map((h) => h.trim())
+    .filter(Boolean),
+);
+
+function isAuthorized(header: string | undefined): boolean {
+  if (!EXPECTED_AUTH) return true;
+  const actual = Buffer.from(header ?? "");
+  return actual.length === EXPECTED_AUTH.length && crypto.timingSafeEqual(actual, EXPECTED_AUTH);
+}
 
 function createServer() {
   const server = new McpServer({ name: "workspace-helper", version: "1.0.0" });
@@ -368,7 +390,11 @@ const app = express();
 app.use(express.json({ limit: "512kb" }));
 
 app.post("/mcp", async (req, res) => {
-  if (API_TOKEN && req.header("authorization") !== `Bearer ${API_TOKEN}`) {
+  if (!ALLOWED_HOSTS.has(req.header("host") ?? "")) {
+    res.status(403).json({ error: "forbidden host" });
+    return;
+  }
+  if (!isAuthorized(req.header("authorization"))) {
     res.status(401).json({ error: "unauthorized" });
     return;
   }
@@ -388,12 +414,15 @@ app.post("/mcp", async (req, res) => {
   await transport.handleRequest(req, res, req.body);
 });
 
-app.listen(8787, "127.0.0.1", () => {
-  console.log("MCP server listening on http://127.0.0.1:8787/mcp");
+app.listen(PORT, HOST, () => {
+  console.log(`MCP server listening on http://${HOST}:${PORT}/mcp`);
+  if (!API_TOKEN) {
+    console.warn("WARNING: MCP_BEARER_TOKEN is unset; set it before exposing outside localhost.");
+  }
 });
 ```
 
-接入要点：无状态模式（`sessionIdGenerator: undefined`）需在每次 `POST /mcp` 请求新建 `transport` 与 `server`；有状态模式需返回 `Mcp-Session-Id` 并支持 `DELETE /mcp`（或返回 `405`）。开启 `enableJsonResponse: true` 最便于用 `curl` 调试；参数默认值请写入 `.describe(...)`，因为桌面端转发时会剥离 `inputSchema` 中的 `default` 字段。
+接入要点：无状态模式（`sessionIdGenerator: undefined`）需在每次 `POST /mcp` 请求新建 `transport` 与 `server`；有状态模式需返回 `Mcp-Session-Id` 并支持 `DELETE /mcp`（或返回 `405`）。开启 `enableJsonResponse: true` 最便于用 `curl` 调试；参数默认值请写入 `.describe(...)`，因为桌面端转发时会剥离 `inputSchema` 中的 `default` 字段。部署在反向代理后或绑定非回环地址时，务必设置 `MCP_BEARER_TOKEN`（非回环绑定未配置时会拒绝启动）并按实际访问域名配置 `MCP_ALLOWED_HOSTS`。
 
 :::
 
@@ -401,17 +430,17 @@ app.listen(8787, "127.0.0.1", () => {
 
 机器人通过局域网代理与云端模型调用本地工具，链路存在超时和载荷限制，设计工具时建议注意：
 
-- **工具名简短清晰**：使用简短英文下划线命名（如获取状态、检索笔记），避开与内置能力（feishu、netease、obsidian、codex）重名；服务英文名与工具名合起来尽量不超过 43 个字符，防止映射后超过硬件校验上限。
+- **工具名简短清晰**：使用简短英文下划线命名（如获取状态、检索笔记），避开与内置能力（feishu、netease、obsidian、codex）重名；保持服务英文名（`<provider>`）与工具名（`<tool>`）合计 **≤ 43 个字符**（映射别名 ≤ 63 字符），以同时兼容国内版（JoyInside）与海外版（Xiaozhi）固件并保持混合模式置顶直出资格。
 - **把触发意图和默认值写进描述**：在工具和参数说明里写清什么时候该调用、返回什么内容以及参数格式示例与默认值。
 - **参数结构尽量扁平，日志只写错误流**：优先使用单层字符串、整数、布尔或枚举参数；编写本地命令服务时，绝不向标准输出打印普通日志，所有调试输出都要写入 `stderr`。
 - **长耗时操作改成异步提交再查询**：单次调用在十秒左右就会超时，构建、慢查询或抓取任务建议先返回一个任务编号，再提供另一个查询进度的工具。
-- **返回精炼文本或轻量结构，聚焦高频工具**：单次返回保持精炼且远低于硬件 **64 KiB** 上限，不要返回图片二进制、整页 HTML 或大段原始日志；每个服务聚焦三到十个高频工具，日常启用的总工具数尽量控制在 25 个以内。
+- **返回精炼文本或轻量结构，聚焦高频工具**：单次返回保持精炼且远低于硬件 **64 KiB** 上限，不要返回图片二进制、整页 HTML 或大段原始日志；每个服务聚焦三到十个高频工具，若希望所有已启用工具都走 1 步直出而非混合检索，请将日常启用总数控制在 **≤ 20 个**（且目录 **≤ 48 KiB**）。
 
 ## 04 · 上传接入与分享给他人 {#publish-and-share}
 
 自定义 MCP **不需要**像桌面应用或固件那样打包上传到应用商店，目前 [WatcheRobot 应用与固件广场](./marketplace.md) 仅收录桌面 Python 应用与 ESP32-S3 固件，没有单独的 MCP 商店列表或提交命令。日常导入与分享分为两种方式：
 
-- **给自己电脑上的机器人用**：把写好的配置导入 Watcher Desktop 的 **AI 工具**页并同步即可；配置改动后点击刷新和同步工具，已配对机器人就会拿到最新工具目录。
+- **给自己电脑上的机器人用**：把写好的配置导入 Watcher Desktop 的 **AI 工具**页并同步即可；配置改动后点击刷新和同步工具，登录同一 WatcheRobot 账号且同局域网在线的机器人就会自动拿到最新工具目录（无需 Desktop Link 配对）。
 - **分享给团队成员或开源社区**：
   1. **发布到 npm 或 PyPI**：把你的 MCP 打包成标准包，别人只需复制一条基于 `npx` 或 `uvx` 的配置粘贴进 Watcher Desktop 就能直接拉起运行。
   2. **部署共享的 HTTP 端点**：把 Streamable HTTP 服务部署在团队内网或云端服务器，前置 HTTPS 与访问令牌鉴权，将服务地址和令牌发给队友填入 Watcher Desktop。
@@ -468,14 +497,14 @@ app.listen(8787, "127.0.0.1", () => {
 
 :::
 
-::: details 机器人端（ESP32）共享硬件预算
+::: details 机器人端（ESP32）共享硬件预算与固件版本差异
 
-| 项目 | 硬件 / 同步预算 | 说明 |
+| 项目 | 硬件 / 同步预算 | 说明（国内版 JoyInside 与海外版 Xiaozhi 差异） |
 | --- | --- | --- |
-| 单次局域网 RPC 预算 | **64 KiB**（`65,536` 字节） | 覆盖整张 `tools/list` 目录响应与单次 `tools/call` 返回结果 |
-| 单条工具规范化体积 | **≤ 5,984 字节** | 任一工具超限会导致机器人拒收目录 |
-| 工具总数与推荐直出预算 | 硬件上限 **128 个**；推荐直出 **≤ 25 个** | 超过 **20 个工具**或 **48 KiB** 时自动切换为混合 Tool Search 路由 |
-| 别名长度限制 | 桌面端截断上限 **64 字符**；ESP32 校验上限 **63 字符** | 保持 `<provider>` + `<tool>` 合计 **≤ 43 字符** |
+| 单次局域网 RPC 硬上限 | **64 KiB**（`65,536` 字节） | 国内版与海外版固件共享的 `tools/list` 目录响应与单次 `tools/call` 返回上限 |
+| 单条工具规范化体积 | **≤ 5,984 字节**（跨区域推荐与混合置顶门槛） | **国内版（JoyInside）**：分页软目标 `6,144` 字节，单条超过 `5,984` 字节时只要整页响应 **≤ 64 KiB** 仍会**单独成页**下发；**海外版（小智 / Xiaozhi / Global）**：强校验 **≤ 5,984 字节**，直出模式下超限条目会导致海外设备端代理在该会话内静默忽略桌面工具目录（不影响机器人内置能力），混合模式下桌面端会跳过超限条目的置顶直出并保留 `desktop_mcp_search_tools` / `desktop_mcp_invoke_tool` 检索调用 |
+| 工具总数与直出阈值 | 直出 **≤ 20 个**（且目录 **≤ 48 KiB**）；海外版硬上限 **128 个** | **> 20 个工具**或 **> 48 KiB** 时自动切换为**混合 Tool Search 路由**（最多 **12 个**高频置顶直出工具 + 本地检索与调用） |
+| 别名长度限制 | 桌面端截断上限 **64 字符**；海外版（Xiaozhi）校验 **≤ 63 字符** | **国内版（JoyInside）**无 63 字符别名上限；建议保持 `<provider>` + `<tool>` 合计 **≤ 43 字符**（别名 ≤ 63 字符），同时兼容国内与海外固件并保留混合置顶直出资格 |
 
 1. HTTP 模式下禁止跟随重定向：若服务端把 `/mcp` 重定向到 `/mcp/`，请直接填写 `/mcp/` 或关闭斜杠重定向。
 2. `tools/list` 返回的每个工具对象必须包含**非空字符串 `name`** 与**JSON 对象 `inputSchema`**，且至少暴露 1 个合法工具。
@@ -503,12 +532,12 @@ npx -y supergateway \
 - **`mcp-proxy`（Python / `uvx`）**：
 
 ```bash
-uvx mcp-proxy --host 127.0.0.1 --port 8788 --pass-environment -- \
+uvx mcp-proxy --host 127.0.0.1 --port 8788 -- \
   uvx mcp-server-time --local-timezone Asia/Shanghai
 ```
 
 ::: warning 桥接服务的网络安全提醒
-若对外暴露 HTTP 桥接端口，请前置反向代理并开启 HTTPS 与 Bearer Token 鉴权；本机调试请限制绑定 `127.0.0.1`。
+若对外暴露 HTTP 桥接端口，请前置反向代理并开启 HTTPS 与 Bearer Token 鉴权；本机调试请限制绑定 `127.0.0.1`。不要透传整个 Shell 环境变量，如有需要请仅显式传入必需的单个变量（`-e KEY=VALUE`），也不要在公共 Wi-Fi 或共享局域网暴露未鉴权的桥接端口（如 `supergateway`）。
 :::
 
 ## 本地调试与排障 {#testing-and-troubleshooting}
@@ -608,7 +637,7 @@ curl -sS -X POST "$ENDPOINT" \
 | `MCP server returned HTTP 401 / 403` | Token 缺失、过期或鉴权头格式不匹配 | 核对 Bearer Token（桌面端会自动加 `Authorization: Bearer <token>`，无需重复写 `Bearer `） |
 | `Invalid MCP tool definition` 或 `mcp_no_tools` | 工具缺少非空 `name`、`inputSchema` 不是 JSON 对象，或 `tools/list` 返回空数组 | 用自测命令检查 `tools/list` 原始 JSON，确保至少返回 1 个合法工具 |
 | `MCP response is too large` | 桌面端 ↔ 上游单消息超过 **512 KB**，或返回给机器人的结果超过 **64 KiB** | 裁剪返回内容，改为精炼文本摘要或仅保留关键字段 |
-| 桌面端已启用，但机器人端看不到或调用不到工具 | ① 未完成 Desktop Link 配对或防火墙拦截代理端口；② 单工具 > `5,984` 字节或映射后别名达到 **64 字符**（超过 ESP32 的 63 字符校验）；③ 启用工具 > 20 个已自动切入混合路由 | 确认同网段配对、缩短过长工具名与描述；在混合模式下可通过服务名或功能关键词触发 `desktop_mcp_search_tools` 检索，或点击**同步工具**后等待 30 秒 / 重启交互会话 |
+| 桌面端已启用，但机器人端看不到或调用不到工具 | ① 同区域 Watcher Desktop 与手机扫码绑定的机器人未登录同一 WatcheRobot 账号、未处同一局域网在线或防火墙拦截局域网 RPC（无需 Desktop Link 配对）；② 海外版（Xiaozhi）固件下，直出模式遇到单工具 > `5,984` 字节或别名 > `63` 字符会静默忽略桌面目录，混合模式下超限项不置顶但仍可通过检索调用（国内版 JoyInside 超 `5,984` 字节只要 ≤ `64 KiB` 会单独成页）；③ 启用工具 > 20 个或目录 > 48 KiB 已自动切入混合路由 | 核对同区域同账号、同局域网在线与防火墙放行（无需进入 Desktop Link）；将 `<provider>` + `<tool>` 控制在 **≤ 43 字符**且单条 **≤ 5,984 字节**以兼容两版固件并参与置顶；在混合模式下可在对话中提及服务名或意图触发 `desktop_mcp_search_tools`，或点击**同步工具**后等待 / 重进 **AI 对话模式** |
 
 ## 相关文档 {#related}
 

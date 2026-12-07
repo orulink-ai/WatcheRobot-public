@@ -12,10 +12,12 @@
 - 环境变量写入 OS Keychain / Credential Manager（最多 32 项、单值 ≤ 1,024 字节、总 JSON ≤ 2,048 字节）。
 - **危险环境变量黑名单**：拒绝 `LD_*`、`DYLD_*`、`BASH_FUNC_*`、`PATH`、`PATHEXT`、`COMSPEC`、`SYSTEMROOT`、`WINDIR`、`NODE_OPTIONS`、`PYTHONPATH`、`PYTHONSTARTUP`、`PYTHONHOME`、`GIT_SSH_COMMAND` 等注入键。
 
-## 3. ESP32 预算、别名与 Schema 规范化
+## 3. ESP32 预算、固件差异与 Schema 规范化
 
-- **硬件预算**：单次局域网 RPC 上限 **64 KiB**；单条工具规范化体积 **≤ 5,984 字节**；硬件上限 128 个工具，推荐日常直出 **≤ 25 个**。
-- **别名映射**：所有桌面工具映射为 `desktop_mcp_<provider>_<tool>_<6hex>`（桌面端截断 64 字符、ESP32 校验 **≤ 63 字符**，故 `<provider>` + `<tool>` 合计应 **≤ 43 字符**）。
+- **共享局域网 RPC 硬上限**：国内版（JoyInside）与海外版（Xiaozhi / Global）固件均限制单次 `tools/list` 与单次 `tools/call` 响应 **≤ 64 KiB**（`65,536` 字节）；开启工具总数超过 **20 个**或目录超过 **48 KiB** 即切入混合 Tool Search 路由（要全部工具 1 步直出，需控制在 **≤ 20 个**且 **≤ 48 KiB**）。
+- **国内版固件（JoyInside）分页行为**：无 63 字符别名长度限制；分页软目标为 `6,144` 字节，单条工具超过 **5,984 字节**时只要整页响应 **≤ 64 KiB** 仍会**单独成页**下发。
+- **海外版固件（Xiaozhi / Global）硬校验**：校验单条规范化体积 **≤ 5,984 字节**、别名 **≤ 63 字符**（桌面端截断为 64 字符）及最多 **128 个**工具；直出模式下任一条目超限会导致海外设备端代理在该会话内静默忽略桌面工具目录（不影响机器人内置能力），混合模式下 Watcher Desktop 会跳过超限条目的置顶直出，但仍保留通过 `desktop_mcp_search_tools` / `desktop_mcp_invoke_tool` 检索调用。
+- **跨区域通用建议与别名映射**：所有桌面工具映射为 `desktop_mcp_<provider>_<tool>_<6hex>`；建议始终保持单条规范化体积 **≤ 5,984 字节**且 `<provider>` + `<tool>` 合计 **≤ 43 字符**（别名 ≤ 63 字符），确保同时兼容国内与海外固件并保留混合模式置顶直出资格。
 - **Schema 规范化**：桌面端自动为 `description` 添加 `[<服务名> / <原工具名>] ` 前缀，并剥离 `$schema`、`$id`、`$comment`、`default`、`minLength`、`additionalProperties`、`propertyNames`、`unevaluatedProperties`、`patternProperties`、空 `required: []`、`±9007199254740991`，且不透传 `outputSchema`、`annotations` 与 `execution`。
 
 ## 4. 大规模工具集与混合 Tool Search 路由

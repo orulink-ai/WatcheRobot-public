@@ -100,7 +100,7 @@ Develop C/C++ device-side firmware directly on WatcheRobot's ESP32-S3 with ESP-I
 | --- | --- | --- | --- |
 | **Audience** | Beginners, makers, and Python developers building standalone interactive desktop apps | Developers with existing scripts, AI workflows, or private APIs extending built-in AI Chat | Embedded engineers familiar with ESP32-S3, ESP-IDF, and C/C++ |
 | **AI Skill Support** | Supported (copy one prompt to let an AI agent generate and check code) | Supported (copy one prompt to build custom servers and config snippets) | Manual workflow (standard ESP-IDF build and flash process) |
-| **Prerequisites** | Robot on Wi-Fi and paired via Desktop Link; Windows / macOS (Python 3.10–3.12) | Same WatcheRobot account on same LAN with Desktop Link pairing complete, robot online, and Watcher Desktop running (Node.js or uv for community presets) | USB cable, matching ESP-IDF toolchain, and backed-up recovery images |
+| **Prerequisites** | Robot on Wi-Fi and paired via Desktop Link; Windows / macOS (Python 3.10–3.12) | Robot bound to your account via phone QR Wi-Fi provisioning, same-region Watcher Desktop signed into the same WatcheRobot account on the same LAN with the robot online (auto-connects with no Desktop Link pairing needed; Node.js or uv for community presets) | USB cable, matching ESP-IDF toolchain, and backed-up recovery images |
 | **Where It Runs** | Standalone Python app on your computer (controls robot via Watcher Desktop) | Local subprocess or LAN server (bridged by Watcher Desktop into built-in AI Chat mode) | Directly on the robot's ESP32-S3 hardware |
 | **Best Suited For** | Standalone desktop apps, custom-model voice flows, vision + motion choreography | Triggering local files/notes, web fetch, GitHub, or private APIs by talking in AI Chat mode | Replacing stock firmware, low-level display, audio, or motion control |
 | **Not Suited For** | Standalone on-device firmware running with no computer | Custom standalone device firmware completely independent of built-in AI Chat | Quick computer-side prototypes with zero embedded setup |
@@ -148,9 +148,9 @@ Test motion, audio, and photos in a clear area, then submit to the Store if desi
 <div class="dev-flow-steps">
 <div class="dev-flow-step">
 
-**01** Pair & open AI Tools
+**01** Sign in & open AI Tools
 
-Sign into the same account on the same LAN, complete Desktop Link pairing and confirm the robot is online, then open AI Tools.
+After phone QR Wi-Fi provisioning binds the robot to your account, sign into the same WatcheRobot account in same-region Watcher Desktop on the same LAN while online (no Desktop Link pairing needed), then open AI Tools.
 </div>
 <div class="dev-flow-step">
 
