@@ -40,8 +40,13 @@ test('custom MCP developer guide is bilingual, covers shipped HTTP + native stdi
     assert.match(text, /\/downloads\/watche-custom-mcp\/SKILL\.md/);
     assert.ok(text.includes(lang === 'zh' ? 'AI 对话' : 'AI Chat'), `${path} missing AI conversation mode explanation`);
     const setupPrereq = (text.split('{#desktop-setup}')[1]?.split('\n## ')[0] ?? '').split(/\n### (?:第 1 步|Step 1|1\.)/)[0];
-    assert.match(setupPrereq, /Desktop Link/, `${path} #desktop-setup prereq missing Desktop Link`);
+    assert.match(setupPrereq, /扫码配网.*绑定|账号绑定|QR.*bind|binds.*account/i, `${path} #desktop-setup prereq missing QR provisioning account binding`);
+    assert.match(setupPrereq, /同区域|same-region/i, `${path} #desktop-setup prereq missing same-region check`);
+    assert.match(setupPrereq, /同一.*账号|same.*account/i, `${path} #desktop-setup prereq missing same-account check`);
+    assert.match(setupPrereq, /局域网|LAN/i, `${path} #desktop-setup prereq missing LAN check`);
     assert.match(setupPrereq, /在线|online/i, `${path} #desktop-setup prereq missing online device check`);
+    assert.match(setupPrereq, /无需.*Desktop Link|without.*Desktop Link|no Desktop Link/i, `${path} #desktop-setup prereq must state Desktop Link is not required`);
+    assert.doesNotMatch(setupPrereq, /已通过 Desktop Link 配对|完成 Desktop Link 配对|paired via Desktop Link|Desktop Link pairing complete/i, `${path} #desktop-setup prereq must not require Desktop Link pairing`);
 
     for (const token of [
       // Protocol versions (HTTP + stdio)
@@ -101,13 +106,16 @@ test('custom MCP developer guide is bilingual, covers shipped HTTP + native stdi
       `${path} still contains stale planned/unsupported language`,
     );
 
-    // Curated presets section must document all 5 presets and the 22/25 voice tool budget.
+    // Curated presets section must document all 5 presets, the 22-tool combined default, 20-tool direct threshold, and Hybrid routing (without stale 25 direct budget).
     const presetsSection = text.split('{#curated-presets}')[1].split('\n## ')[0];
     for (const preset of ['Filesystem', 'Fetch', 'Memory', 'Time', 'GitHub']) {
       assert.ok(presetsSection.includes(preset), `${path} curated-presets missing ${preset}`);
     }
     assert.match(presetsSection, /22/, `${path} curated-presets missing 22-tool combined default`);
-    assert.match(presetsSection, /25/, `${path} curated-presets missing 25-tool voice budget`);
+    assert.match(presetsSection, /20/, `${path} curated-presets missing 20-tool direct threshold`);
+    assert.match(presetsSection, /混合|Hybrid/i, `${path} curated-presets missing Hybrid routing explanation`);
+    assert.doesNotMatch(presetsSection, /\b25\b/, `${path} curated-presets must not contain stale 25 direct budget`);
+    assert.doesNotMatch(text, /25 个.*直出|25-tool.*direct/i, `${path} must not contain stale 25-tool direct budget claim`);
 
     // Hybrid routing section must document thresholds (20 tools / 48 KiB / 12 pinned / 64 KiB).
     const routingSection = text.split('{#tool-search-routing}')[1].split('\n## ')[0];
@@ -116,6 +124,27 @@ test('custom MCP developer guide is bilingual, covers shipped HTTP + native stdi
     assert.match(routingSection, /12/, path);
     assert.match(routingSection, /desktop_mcp_search_tools/, path);
     assert.match(routingSection, /desktop_mcp_invoke_tool/, path);
+
+    // Protocol contract must distinguish China (JoyInside) standalone-page delivery (64 KiB) vs Overseas (Xiaozhi) 5,984 / 63 checks.
+    const protocolSection = text.split('{#protocol-contract}')[1]?.split('\n## ')[0] ?? '';
+    assert.match(protocolSection, /JoyInside/, `${path} #protocol-contract missing JoyInside`);
+    assert.match(protocolSection, /单独成页|standalone page/i, `${path} #protocol-contract missing standalone page delivery for JoyInside`);
+    assert.match(protocolSection, /64 KiB/, `${path} #protocol-contract missing 64 KiB limit`);
+    assert.match(protocolSection, /小智|Xiaozhi/i, `${path} #protocol-contract missing Xiaozhi / Overseas firmware check`);
+    assert.match(protocolSection, /5,984/, `${path} #protocol-contract missing 5,984-byte tool limit`);
+    assert.match(protocolSection, /63/, `${path} #protocol-contract missing 63-char alias limit`);
+    assert.doesNotMatch(
+      text,
+      /任一工具超限会导致机器人拒收目录|Exceeding this causes ESP32 to drop the catalog/i,
+      `${path} still contains blanket ESP32 drop-catalog claim`,
+    );
+
+    // HTTP template security hardening & safe bridge flags.
+    assert.match(text, /\btimingSafeEqual\b/, `${path} HTTP template missing timingSafeEqual`);
+    assert.match(text, /\bALLOWED_HOSTS\b/, `${path} HTTP template missing ALLOWED_HOSTS DNS rebinding guard`);
+    assert.match(text, /\bMCP_BEARER_TOKEN\b/, `${path} HTTP template missing MCP_BEARER_TOKEN`);
+    assert.match(text, /!IS_LOOPBACK\s*&&\s*!API_TOKEN/, `${path} HTTP template missing !IS_LOOPBACK && !API_TOKEN guard`);
+    assert.doesNotMatch(text, /--pass-environment/, `${path} must not contain --pass-environment`);
 
     // Public-repo hygiene: zero internal repo names, internal files, private links, product IDs, local paths, or ports.
     assert.doesNotMatch(
