@@ -16,7 +16,7 @@
 
 ## 开关机与基本操作 {#controls}
 
-长按设备侧面的旋钮约 **3 秒**即可开机或关机。开机进入主界面后，向右滑动屏幕呼出功能菜单，转动侧面旋钮切换并选择对应模式。
+长按设备侧面的旋钮约 **3 秒**即可开机或关机。开机进入主界面后，向左滑动屏幕呼出功能菜单，转动侧面旋钮切换并选择对应模式；在菜单或功能模式界面中，向右滑动屏幕（或从屏幕边缘向内滑动）即可返回主界面或退出当前模式。
 
 <div class="device-guide-grid device-guide-controls">
 <div class="device-guide-control-card">
@@ -30,11 +30,11 @@
 </div>
 <div class="device-guide-control-card">
 
-![在主界面向右滑动屏幕，呼出功能菜单](../../../../docs/images/device/device-guide/menu-swipe.gif)
+![在主界面从右侧向左滑动屏幕，呼出功能菜单](../../../../docs/images/device/device-guide/menu-swipe.gif)
 
-**右滑出现菜单**
+**左滑出现菜单**
 
-在主界面向右滑动屏幕，呼出功能菜单。
+在主界面从右侧向左滑动屏幕，呼出功能菜单。
 
 </div>
 <div class="device-guide-control-card">
@@ -44,6 +44,15 @@
 **菜单选择**
 
 转动侧面旋钮切换并选择对应模式。
+
+</div>
+<div class="device-guide-control-card">
+
+![在菜单或模式界面向右滑动屏幕，返回主界面或退出当前模式](../../../../docs/images/device/device-guide/exit-swipe.gif)
+
+**右滑退出**
+
+在菜单或模式界面向右滑动屏幕，返回主界面或退出当前模式。
 
 </div>
 </div>

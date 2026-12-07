@@ -16,7 +16,7 @@ Enable the 2.4 GHz network on a dual-band router. Here, 5 GHz refers to the Wi-F
 
 ## Power and basic controls {#controls}
 
-Press and hold the side dial for about **3 seconds** to power the device on or off. From the home screen, swipe right to open the feature menu, then rotate the side dial to browse and select a mode.
+Press and hold the side dial for about **3 seconds** to power the device on or off. From the home screen, swipe left to open the feature menu and rotate the side dial to browse and select a mode; while in the menu or an active mode, swipe right (or swipe inward from the screen edge) to go back or exit.
 
 <div class="device-guide-grid device-guide-controls">
 <div class="device-guide-control-card">
@@ -30,11 +30,11 @@ Press and hold the side dial for about 3 seconds.
 </div>
 <div class="device-guide-control-card">
 
-![Swipe right on the home screen to open the menu](../../../../../docs/images/device/device-guide/menu-swipe.gif)
+![Swipe left from the right side of the home screen to open the menu](../../../../../docs/images/device/device-guide/menu-swipe.gif)
 
-**Swipe right for menu**
+**Swipe left for menu**
 
-Swipe right on the home screen to open the menu.
+Swipe left from the right side of the home screen to open the menu.
 
 </div>
 <div class="device-guide-control-card">
@@ -44,6 +44,15 @@ Swipe right on the home screen to open the menu.
 **Select from menu**
 
 Rotate the side dial to browse and select a mode.
+
+</div>
+<div class="device-guide-control-card">
+
+![Swipe right from the menu or a mode screen to go back or exit](../../../../../docs/images/device/device-guide/exit-swipe.gif)
+
+**Swipe right to exit**
+
+Swipe right from the menu or a mode screen to go back or exit.
 
 </div>
 </div>
