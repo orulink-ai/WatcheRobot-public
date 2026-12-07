@@ -21,7 +21,7 @@ Press and hold the side dial for about **3 seconds** to power the device on or o
 <div class="device-guide-grid device-guide-controls">
 <div class="device-guide-control-card">
 
-![Press and hold the side dial for about 3 seconds](../../../../../docs/images/device/device-guide/power.webp)
+![Press and hold the side dial for about 3 seconds](../../../../../docs/images/device/device-guide/power.gif)
 
 **Power on / off**
 
@@ -30,7 +30,7 @@ Press and hold the side dial for about 3 seconds.
 </div>
 <div class="device-guide-control-card">
 
-![Swipe right on the home screen to open the menu](../../../../../docs/images/device/device-guide/menu-swipe.webp)
+![Swipe right on the home screen to open the menu](../../../../../docs/images/device/device-guide/menu-swipe.gif)
 
 **Swipe right for menu**
 
@@ -39,7 +39,7 @@ Swipe right on the home screen to open the menu.
 </div>
 <div class="device-guide-control-card">
 
-![Rotate the side dial to browse and select a mode](../../../../../docs/images/device/device-guide/menu-select.webp)
+![Rotate the side dial to browse and select a mode](../../../../../docs/images/device/device-guide/menu-select.gif)
 
 **Select from menu**
 

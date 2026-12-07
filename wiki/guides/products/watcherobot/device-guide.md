@@ -21,7 +21,7 @@
 <div class="device-guide-grid device-guide-controls">
 <div class="device-guide-control-card">
 
-![长按侧面旋钮约 3 秒开机或关机](../../../../docs/images/device/device-guide/power.webp)
+![长按侧面旋钮约 3 秒开机或关机](../../../../docs/images/device/device-guide/power.gif)
 
 **开关机**
 
@@ -30,7 +30,7 @@
 </div>
 <div class="device-guide-control-card">
 
-![在主界面向右滑动屏幕，呼出功能菜单](../../../../docs/images/device/device-guide/menu-swipe.webp)
+![在主界面向右滑动屏幕，呼出功能菜单](../../../../docs/images/device/device-guide/menu-swipe.gif)
 
 **右滑出现菜单**
 
@@ -39,7 +39,7 @@
 </div>
 <div class="device-guide-control-card">
 
-![转动侧面旋钮切换并选择对应模式](../../../../docs/images/device/device-guide/menu-select.webp)
+![转动侧面旋钮切换并选择对应模式](../../../../docs/images/device/device-guide/menu-select.gif)
 
 **菜单选择**
 
