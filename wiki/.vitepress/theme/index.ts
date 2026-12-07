@@ -2,6 +2,7 @@ import DefaultTheme from "vitepress/theme";
 import SkillPrompt from "./SkillPrompt.vue";
 import MarketplacePrompt from "./MarketplacePrompt.vue";
 import McpPrompt from "./McpPrompt.vue";
+import SoftwareDownload from "./SoftwareDownload.vue";
 import "@fontsource-variable/noto-sans-sc";
 import "@fontsource-variable/jetbrains-mono";
 
@@ -15,6 +16,7 @@ export default {
     context.app.component("SkillPrompt", SkillPrompt);
     context.app.component("MarketplacePrompt", MarketplacePrompt);
     context.app.component("McpPrompt", McpPrompt);
+    context.app.component("SoftwareDownload", SoftwareDownload);
     if (typeof window !== "undefined") setupImageLightbox(context.router);
   },
 };

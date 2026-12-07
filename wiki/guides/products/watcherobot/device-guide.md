@@ -50,11 +50,7 @@
 
 ## 安装客户端 {#install-app}
 
-[前往开源仓库 Releases 下载手机 App](https://github.com/orulink-ai/WatcheRobot-public/releases)
-
-展开包含手机 App 的发布条目下的 **Assets**，下载 `watcher-android-*.apk`，传到 Android 手机安装。仅包含固件的发布条目不提供手机 App；请查找包含 APK 的应用或整套发布，不要下载固件 ZIP。iOS 使用 [TestFlight](https://testflight.apple.com/join/XFCFsm5M)，是否可加入以 TestFlight 当前显示为准。
-
-电脑用户也从 Releases 下载 Watcher Desktop：Windows 选择适合本机的 `.exe` 安装程序，macOS 选择与芯片架构匹配的 `.dmg`。以附件实际提供的平台为准，不将 APK、固件 ZIP 或 SDK wheel 当作桌面安装包。
+前往[软件下载页](../../guide/downloads.md)获取手机端 **WatcheRobot App**（Android APK / iOS App Store / TestFlight）与电脑端 **Watcher Desktop**（Windows `.exe` / macOS `.dmg`）安装包。页面提供**中国大陆版**与**海外版（Global）**，两版账号与内置应用广场不互通，请按所在地区选择后安装；不要把固件 ZIP 或 SDK wheel 当作客户端安装包。
 
 ## 扫码配置 Wi-Fi {#wifi}
 

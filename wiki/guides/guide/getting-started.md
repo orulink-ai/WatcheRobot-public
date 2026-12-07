@@ -6,7 +6,7 @@
 
 ## 1. 开机并安装客户端
 
-稳定供电，在安全、平整的位置开机。手机 App 和桌面端下载入口见[设备使用指南](../products/watcherobot/device-guide.md#install-app)，按你的系统选择安装包。
+稳定供电，在安全、平整的位置开机。手机 App（WatcheRobot App）与电脑客户端（Watcher Desktop）下载见[软件下载页](downloads.md)，按所在地区与系统选择安装包（设备操作说明见[设备使用指南](../products/watcherobot/device-guide.md)）。
 
 ## 2. 扫码配置 Wi-Fi
 
