@@ -208,35 +208,37 @@ test('software downloads page is bilingual with verified CN/Global app & desktop
   }
   const component = await read('wiki/.vitepress/theme/SoftwareDownload.vue');
   for (const urlPart of [
+    '../../.generated/downloads.json',
+    '../../downloads-sync.mjs',
     'https://apps.apple.com/cn/app/watcherobot/id6793041548',
     'https://apps.apple.com/app/id6793041548',
     'com.watcherrobotapp.global',
-    'download.orulink.cn',
-    'orulink-ai/watcher-desktop-releases',
   ]) {
     assert.ok(component.includes(urlPart), `SoftwareDownload.vue missing ${urlPart}`);
   }
   assert.doesNotMatch(component, /XFCFsm5M|testflight/i);
   assert.doesNotMatch(component, /qr\.ts|qr-svg|扫码安装|Scan to install/);
-  assert.doesNotMatch(component, /\bfetch\s*\(|android-update\.json|latest\.json/);
   assert.doesNotMatch(component, /class="version-pill"/);
 
-  const directInstallerBlocks = [
-    ...component.matchAll(/\{\s*version:\s*['"]([^'"]+)['"]\s*,\s*url:\s*['"]([^'"]+)['"]\s*,?\s*\}/gs),
-  ];
-  assert.equal(directInstallerBlocks.length, 5, 'Expected exactly 5 direct installer { version, url } definitions');
+  const syncModule = await read('wiki/downloads-sync.mjs');
+  for (const feedUrl of [
+    'https://download.orulink.cn/WatcherRobot/android-ota/stable/cn/android-update.json',
+    'https://download.orulink.cn/WatcherRobot/desktop/cn/windows-exe-ota/stable/latest.json',
+    'https://download.orulink.cn/WatcherRobot/desktop/cn/macos-dmg-ota/stable/appcast.xml',
+    'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/ota-global-stable/latest.json',
+    'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/ota-global-stable/appcast.xml',
+    'https://api.github.com/repos/orulink-ai/watcher-desktop-releases/releases?per_page=10',
+  ]) {
+    assert.ok(syncModule.includes(feedUrl), `downloads-sync.mjs missing ${feedUrl}`);
+  }
 
-  const namedInstallers = [
-    ...component.matchAll(
-      /\bconst\s+(CN_ANDROID|CN_DESKTOP_WINDOWS|CN_DESKTOP_MACOS|GLOBAL_DESKTOP_WINDOWS|GLOBAL_DESKTOP_MACOS)\b[^=]*=\s*\{\s*version:\s*['"]([^'"]+)['"]\s*,\s*url:\s*['"]([^'"]+)['"]\s*,?\s*\}/gs,
-    ),
-  ];
+  const { FALLBACK_DOWNLOADS } = await import('../downloads-sync.mjs');
   assert.deepEqual(
-    namedInstallers.map(match => match[1]).sort(),
-    ['CN_ANDROID', 'CN_DESKTOP_MACOS', 'CN_DESKTOP_WINDOWS', 'GLOBAL_DESKTOP_MACOS', 'GLOBAL_DESKTOP_WINDOWS'],
+    Object.keys(FALLBACK_DOWNLOADS).sort(),
+    ['cnAndroid', 'cnDesktopMacos', 'cnDesktopWindows', 'globalDesktopMacos', 'globalDesktopWindows'],
   );
-  for (const [, name, version, url] of namedInstallers) {
-    assert.ok(url.includes(version), `${name} URL (${url}) must contain version ${version}`);
+  for (const [name, entry] of Object.entries(FALLBACK_DOWNLOADS)) {
+    assert.ok(entry.url.includes(entry.version), `${name} URL (${entry.url}) must contain version ${entry.version}`);
   }
 });
 

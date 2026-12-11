@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FALLBACK_DOWNLOADS, resolveDownloadsManifest } from './downloads-sync.mjs';
 
 const repository = 'https://github.com/orulink-ai/WatcheRobot-public';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -85,7 +86,7 @@ const retiredGuides = [
   ['guide/firmware-version-management', 'troubleshooting/index', 'firmware-maintenance'],
 ];
 
-export async function generate(sourceRoot, destination, ref = 'main') {
+export async function generate(sourceRoot, destination, ref = 'main', options = {}) {
   const candidates = ['README.md', 'README_zh.md', 'CONTRIBUTING.md', 'CONTRIBUTING_zh.md', 'SECURITY.md', 'SECURITY_zh.md',
     // Older release trees may still contain the SDK snapshot; current trees use submodules.
     'firmware/README.md', 'firmware/README_zh.md', 'firmware/sdk/README.md', 'firmware/sdk/README_zh.md',
@@ -154,6 +155,10 @@ export async function generate(sourceRoot, destination, ref = 'main') {
     try { await cp(join(sourceRoot, asset), join(destination, 'public/media', asset), {recursive:true}); }
     catch(error) { if(error.code !== 'ENOENT') throw error; }
   }
+  const downloads = options.downloads ?? (options.syncDownloads ? await resolveDownloadsManifest() : FALLBACK_DOWNLOADS);
+  const downloadsJson = JSON.stringify(downloads, null, 2) + '\n';
+  await writeFile(join(destination, 'downloads.json'), downloadsJson);
+  await writeFile(join(destination, 'public/downloads.json'), downloadsJson);
   await writeFile(join(destination, 'catalog.json'), JSON.stringify(catalog, null, 2));
   await writeFile(join(destination, 'public/version.json'), JSON.stringify({repository:'orulink-ai/WatcheRobot-public', sourceRef:ref}, null, 2));
   return catalog;
@@ -162,7 +167,8 @@ export async function generate(sourceRoot, destination, ref = 'main') {
 if(process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const sourceRoot = resolve(process.env.WIKI_SOURCE_DIR ?? root);
   const ref = process.env.WIKI_SOURCE_REF ?? 'main';
+  const syncDownloads = process.env.WIKI_SYNC_DOWNLOADS !== '0';
   // Output is always confined to the known generated directory.
-  const catalog = await generate(sourceRoot, join(root, 'wiki/.generated'), ref);
+  const catalog = await generate(sourceRoot, join(root, 'wiki/.generated'), ref, { syncDownloads });
   console.log(`Prepared ${catalog.length} Wiki pages from ${ref}`);
 }
