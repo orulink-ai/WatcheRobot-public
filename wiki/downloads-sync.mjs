@@ -1,6 +1,9 @@
 const CN_HOST_PREFIX = 'https://download.orulink.cn/';
 const GLOBAL_RELEASE_PREFIX = 'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/';
 
+export const GLOBAL_RELEASES_API_URL =
+  'https://api.github.com/repos/orulink-ai/watcher-desktop-releases/releases?per_page=10';
+
 export const DOWNLOAD_FEED_URLS = {
   cnAndroid: 'https://download.orulink.cn/WatcherRobot/android-ota/stable/cn/android-update.json',
   cnDesktopWindows: 'https://download.orulink.cn/WatcherRobot/desktop/cn/windows-exe-ota/stable/latest.json',
@@ -71,6 +74,44 @@ export function parseSparkleAppcastXml(xml, allowedPrefix) {
   return normalizeEntry(version, url, allowedPrefix);
 }
 
+function versionFromReleaseAsset(release, assetName) {
+  const fileMatch = assetName.match(/_(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)_/);
+  if (fileMatch) return fileMatch[1];
+  const tagMatch = String(release?.tag_name ?? '').match(/v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/);
+  return tagMatch?.[1] ?? '';
+}
+
+/** Extract the newest published Global Windows & macOS installers from GitHub Releases API JSON. */
+export function parseGitHubReleasesForGlobal(releases, allowedPrefix = GLOBAL_RELEASE_PREFIX) {
+  if (!Array.isArray(releases)) return {};
+  let globalDesktopWindows = null;
+  let globalDesktopMacos = null;
+  for (const release of releases) {
+    if (!release || release.draft || release.prerelease || !Array.isArray(release.assets)) continue;
+    for (const asset of release.assets) {
+      const name = String(asset?.name ?? '');
+      if (!globalDesktopWindows && /\.exe$/i.test(name)) {
+        globalDesktopWindows = normalizeEntry(
+          versionFromReleaseAsset(release, name),
+          asset.browser_download_url,
+          allowedPrefix,
+        );
+      } else if (!globalDesktopMacos && /\.dmg$/i.test(name)) {
+        globalDesktopMacos = normalizeEntry(
+          versionFromReleaseAsset(release, name),
+          asset.browser_download_url,
+          allowedPrefix,
+        );
+      }
+    }
+    if (globalDesktopWindows && globalDesktopMacos) break;
+  }
+  const result = {};
+  if (globalDesktopWindows) result.globalDesktopWindows = globalDesktopWindows;
+  if (globalDesktopMacos) result.globalDesktopMacos = globalDesktopMacos;
+  return result;
+}
+
 const FEED_SPECS = [
   ['cnAndroid', DOWNLOAD_FEED_URLS.cnAndroid, 'json', (data) => parseAndroidManifest(data, CN_HOST_PREFIX)],
   ['cnDesktopWindows', DOWNLOAD_FEED_URLS.cnDesktopWindows, 'json', (data) => parseTauriLatestJson(data, CN_HOST_PREFIX)],
@@ -81,7 +122,7 @@ const FEED_SPECS = [
 
 async function fetchFeed(url, format, fetcher, timeoutMs) {
   const response = await fetcher(url, {
-    headers: { 'Cache-Control': 'no-cache' },
+    cache: 'no-store',
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response?.ok) return null;
@@ -89,7 +130,7 @@ async function fetchFeed(url, format, fetcher, timeoutMs) {
 }
 
 /**
- * Resolve the latest verified installer versions and URLs from public stable OTA feeds.
+ * Resolve the latest verified installer versions and URLs from public stable OTA feeds (used at build time).
  * Any feed error or unexpected payload safely falls back per-platform to `fallback`.
  */
 export async function resolveDownloadsManifest({
@@ -111,4 +152,36 @@ export async function resolveDownloadsManifest({
     if (entry) resolved[key] = entry;
   }
   return resolved;
+}
+
+/**
+ * Refresh live download metadata in the browser for the selected region (`'cn'` or `'global'`).
+ * Uses CORS-safe endpoints (`download.orulink.cn` for CN; `api.github.com` for Global) and keeps existing values on failure.
+ */
+export async function refreshRegionDownloads(
+  region,
+  { fetcher = fetch, current = FALLBACK_DOWNLOADS, timeoutMs = 4000 } = {},
+) {
+  const next = { ...current };
+  if (region === 'cn') {
+    const cnSpecs = FEED_SPECS.slice(0, 3);
+    const results = await Promise.allSettled(
+      cnSpecs.map(async ([key, url, format, parse]) => [key, parse(await fetchFeed(url, format, fetcher, timeoutMs))]),
+    );
+    for (const result of results) {
+      if (result.status !== 'fulfilled') continue;
+      const [key, entry] = result.value;
+      if (entry) next[key] = entry;
+    }
+    return next;
+  }
+  if (region === 'global') {
+    try {
+      const releases = await fetchFeed(GLOBAL_RELEASES_API_URL, 'json', fetcher, timeoutMs);
+      return { ...next, ...parseGitHubReleasesForGlobal(releases) };
+    } catch {
+      return next;
+    }
+  }
+  return next;
 }

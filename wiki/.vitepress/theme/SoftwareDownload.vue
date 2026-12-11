@@ -1,16 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import downloadsManifest from '../../.generated/downloads.json';
+import { refreshRegionDownloads } from '../../downloads-sync.mjs';
 
 const props = defineProps<{ english?: boolean }>();
 
 type Region = 'cn' | 'global';
 
-const CN_ANDROID = downloadsManifest.cnAndroid;
-const CN_DESKTOP_WINDOWS = downloadsManifest.cnDesktopWindows;
-const CN_DESKTOP_MACOS = downloadsManifest.cnDesktopMacos;
-const GLOBAL_DESKTOP_WINDOWS = downloadsManifest.globalDesktopWindows;
-const GLOBAL_DESKTOP_MACOS = downloadsManifest.globalDesktopMacos;
+const liveDownloads = ref(downloadsManifest);
+const refreshedRegions = new Set<Region>();
 
 const CN_APP_STORE_URL = 'https://apps.apple.com/cn/app/watcherobot/id6793041548';
 const GLOBAL_APP_STORE_URL = 'https://apps.apple.com/app/id6793041548';
@@ -38,6 +36,13 @@ watch(
 
 function setRegion(next: Region) {
   region.value = next;
+  void syncRegionInBrowser(next);
+}
+
+async function syncRegionInBrowser(target: Region) {
+  if (typeof window === 'undefined' || refreshedRegions.has(target)) return;
+  refreshedRegions.add(target);
+  liveDownloads.value = await refreshRegionDownloads(target, { current: liveDownloads.value });
 }
 
 const mobileOptions = computed(() => {
@@ -46,8 +51,10 @@ const mobileOptions = computed(() => {
       appStoreOption(CN_APP_STORE_URL),
       {
         eyebrow: props.english ? 'Android Official APK' : 'Android 官方安装包',
-        title: props.english ? `Download APK (v${CN_ANDROID.version})` : `直接下载 APK (v${CN_ANDROID.version})`,
-        url: CN_ANDROID.url,
+        title: props.english
+          ? `Download APK (v${liveDownloads.value.cnAndroid.version})`
+          : `直接下载 APK (v${liveDownloads.value.cnAndroid.version})`,
+        url: liveDownloads.value.cnAndroid.url,
         icon: 'android' as const,
         download: true,
       },
@@ -68,13 +75,13 @@ const mobileOptions = computed(() => {
 const desktopDownloads = computed(() => {
   if (region.value === 'cn') {
     return {
-      windows: CN_DESKTOP_WINDOWS,
-      macos: CN_DESKTOP_MACOS,
+      windows: liveDownloads.value.cnDesktopWindows,
+      macos: liveDownloads.value.cnDesktopMacos,
     };
   }
   return {
-    windows: GLOBAL_DESKTOP_WINDOWS,
-    macos: GLOBAL_DESKTOP_MACOS,
+    windows: liveDownloads.value.globalDesktopWindows,
+    macos: liveDownloads.value.globalDesktopMacos,
   };
 });
 
@@ -83,6 +90,7 @@ onMounted(() => {
   if (queryRegion === 'cn' || queryRegion === 'global') {
     region.value = queryRegion;
   }
+  void syncRegionInBrowser(region.value);
 });
 </script>
 

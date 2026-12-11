@@ -209,6 +209,7 @@ test('software downloads page is bilingual with verified CN/Global app & desktop
   const component = await read('wiki/.vitepress/theme/SoftwareDownload.vue');
   for (const urlPart of [
     '../../.generated/downloads.json',
+    '../../downloads-sync.mjs',
     'https://apps.apple.com/cn/app/watcherobot/id6793041548',
     'https://apps.apple.com/app/id6793041548',
     'com.watcherrobotapp.global',
@@ -217,7 +218,6 @@ test('software downloads page is bilingual with verified CN/Global app & desktop
   }
   assert.doesNotMatch(component, /XFCFsm5M|testflight/i);
   assert.doesNotMatch(component, /qr\.ts|qr-svg|扫码安装|Scan to install/);
-  assert.doesNotMatch(component, /\bfetch\s*\(|android-update\.json|latest\.json/);
   assert.doesNotMatch(component, /class="version-pill"/);
 
   const syncModule = await read('wiki/downloads-sync.mjs');
@@ -227,6 +227,7 @@ test('software downloads page is bilingual with verified CN/Global app & desktop
     'https://download.orulink.cn/WatcherRobot/desktop/cn/macos-dmg-ota/stable/appcast.xml',
     'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/ota-global-stable/latest.json',
     'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/ota-global-stable/appcast.xml',
+    'https://api.github.com/repos/orulink-ai/watcher-desktop-releases/releases?per_page=10',
   ]) {
     assert.ok(syncModule.includes(feedUrl), `downloads-sync.mjs missing ${feedUrl}`);
   }

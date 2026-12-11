@@ -5,10 +5,6 @@ on:
     branches: [main]
   push:
     branches: [main]
-  schedule:
-    - cron: '0 */2 * * *'
-  repository_dispatch:
-    types: [downloads-updated]
   workflow_dispatch:
 
 permissions:
@@ -21,8 +17,6 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    outputs:
-      should_publish: ${{ steps.publish_gate.outputs.should_publish }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v6
@@ -39,22 +33,6 @@ jobs:
         env:
           WIKI_SOURCE_REF: ${{ github.sha }}
         run: npm run docs:build
-      - name: Check if scheduled build changed downloads
-        id: publish_gate
-        shell: bash
-        run: |
-          if [ "${{ github.event_name }}" != "schedule" ]; then
-            echo "should_publish=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if curl -fsSL --max-time 10 "https://wiki.orulink.ai/downloads.json" -o /tmp/live-downloads.json \
-             && diff -u <(jq -S . /tmp/live-downloads.json) <(jq -S . wiki/.generated/public/downloads.json) >/dev/null 2>&1; then
-            echo "Downloads unchanged; skipping scheduled publish."
-            echo "should_publish=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "Downloads changed or unavailable; publishing update."
-            echo "should_publish=true" >> "$GITHUB_OUTPUT"
-          fi
       - name: Package Wiki
         shell: bash
         run: |
@@ -68,7 +46,7 @@ jobs:
             watcherobot-wiki.tar.gz.sha256
 
   publish:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.build.outputs.should_publish == 'true'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     permissions:
