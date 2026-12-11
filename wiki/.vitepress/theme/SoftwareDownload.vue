@@ -1,35 +1,30 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import downloadsManifest from '../../.generated/downloads.json';
 
 const props = defineProps<{ english?: boolean }>();
 
 type Region = 'cn' | 'global';
 
-const CN_ANDROID = {
-  version: '0.4.8',
-  url: 'https://download.orulink.cn/WatcherRobot/android-ota/releases/v0.4.8/cn/watcher-android-0.4.8.apk',
-};
-const CN_DESKTOP_WINDOWS = {
-  version: '0.3.6',
-  url: 'https://download.orulink.cn/WatcherRobot/desktop/cn/windows-exe-ota/releases/v0.3.6/desktop-cn-v0.3.6-windows-build.20261211.020012/WatcheRobot.Desktop_0.3.6_x64-setup.exe',
-};
-const CN_DESKTOP_MACOS = {
-  version: '0.3.4',
-  url: 'https://download.orulink.cn/WatcherRobot/desktop/cn/macos-dmg-ota/releases/v0.3.4/desktop-cn-v0.3.4-macos-build.20261202.105805/Watcher.Desktop.CN_0.3.4_aarch64.dmg',
-};
-
-const GLOBAL_DESKTOP_WINDOWS = {
-  version: '0.3.6',
-  url: 'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/desktop-global-v0.3.6/WatcheRobot.Desktop_0.3.6_x64-setup.exe',
-};
-const GLOBAL_DESKTOP_MACOS = {
-  version: '0.3.4',
-  url: 'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/desktop-global-v0.3.4/Watcher.Desktop.Global_0.3.4_aarch64.dmg',
-};
+const CN_ANDROID = downloadsManifest.cnAndroid;
+const CN_DESKTOP_WINDOWS = downloadsManifest.cnDesktopWindows;
+const CN_DESKTOP_MACOS = downloadsManifest.cnDesktopMacos;
+const GLOBAL_DESKTOP_WINDOWS = downloadsManifest.globalDesktopWindows;
+const GLOBAL_DESKTOP_MACOS = downloadsManifest.globalDesktopMacos;
 
 const CN_APP_STORE_URL = 'https://apps.apple.com/cn/app/watcherobot/id6793041548';
 const GLOBAL_APP_STORE_URL = 'https://apps.apple.com/app/id6793041548';
 const GLOBAL_GOOGLE_PLAY_URL = 'https://play.google.com/store/apps/details?id=com.watcherrobotapp.global';
+
+function appStoreOption(url: string) {
+  return {
+    eyebrow: props.english ? 'Download on the' : '下载于',
+    title: 'App Store',
+    url,
+    icon: 'apple' as const,
+    download: false,
+  };
+}
 
 const region = ref<Region>(props.english ? 'global' : 'cn');
 
@@ -48,13 +43,7 @@ function setRegion(next: Region) {
 const mobileOptions = computed(() => {
   if (region.value === 'cn') {
     return [
-      {
-        eyebrow: props.english ? 'Download on the' : '下载于',
-        title: 'App Store',
-        url: CN_APP_STORE_URL,
-        icon: 'apple' as const,
-        download: false,
-      },
+      appStoreOption(CN_APP_STORE_URL),
       {
         eyebrow: props.english ? 'Android Official APK' : 'Android 官方安装包',
         title: props.english ? `Download APK (v${CN_ANDROID.version})` : `直接下载 APK (v${CN_ANDROID.version})`,
@@ -65,13 +54,7 @@ const mobileOptions = computed(() => {
     ];
   }
   return [
-    {
-      eyebrow: 'Download on the',
-      title: 'App Store',
-      url: GLOBAL_APP_STORE_URL,
-      icon: 'apple' as const,
-      download: false,
-    },
+    appStoreOption(GLOBAL_APP_STORE_URL),
     {
       eyebrow: 'Get it on',
       title: 'Google Play',
