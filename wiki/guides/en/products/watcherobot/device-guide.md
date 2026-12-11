@@ -59,7 +59,7 @@ Swipe right from the menu or a mode screen to go back or exit.
 
 ## Install a client {#install-app}
 
-Go to [Software Downloads](../../guide/downloads.md) to get the mobile **WatcheRobot App** (Android APK / iOS App Store / TestFlight) and computer **Watcher Desktop** (Windows `.exe` / macOS `.dmg`) installers. Both **Mainland China** and **Overseas (Global)** editions are available there—their accounts and Store catalogs are separate, so choose the edition for your region before installing. Do not treat firmware ZIPs or SDK wheels as client installers.
+Go to [Software Downloads](../../guide/downloads.md) to get the mobile **WatcheRobot App** (Android APK / iOS App Store) and computer **Watcher Desktop** (Windows `.exe` / macOS `.dmg`) installers. Both **Mainland China** and **Overseas (Global)** editions are available there—their accounts and Store catalogs are separate, so choose the edition for your region before installing. Do not treat firmware ZIPs or SDK wheels as client installers.
 
 ## Configure Wi-Fi with a QR code {#wifi}
 

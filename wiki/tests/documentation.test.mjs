@@ -208,14 +208,15 @@ test('software downloads page is bilingual with verified CN/Global app & desktop
   }
   const component = await read('wiki/.vitepress/theme/SoftwareDownload.vue');
   for (const urlPart of [
-    'id6793041548',
+    'https://apps.apple.com/cn/app/watcherobot/id6793041548',
+    'https://apps.apple.com/app/id6793041548',
     'com.watcherrobotapp.global',
-    'XFCFsm5M',
     'download.orulink.cn',
     'orulink-ai/watcher-desktop-releases',
   ]) {
     assert.ok(component.includes(urlPart), `SoftwareDownload.vue missing ${urlPart}`);
   }
+  assert.doesNotMatch(component, /XFCFsm5M|testflight/i);
   assert.doesNotMatch(component, /qr\.ts|qr-svg|扫码安装|Scan to install/);
   assert.doesNotMatch(component, /\bfetch\s*\(|android-update\.json|latest\.json/);
   assert.doesNotMatch(component, /class="version-pill"/);

@@ -6,12 +6,12 @@ const props = defineProps<{ english?: boolean }>();
 type Region = 'cn' | 'global';
 
 const CN_ANDROID = {
-  version: '0.4.4',
-  url: 'https://download.orulink.cn/WatcherRobot/android-ota/releases/v0.4.4/cn/watcher-android-0.4.4.apk',
+  version: '0.4.8',
+  url: 'https://download.orulink.cn/WatcherRobot/android-ota/releases/v0.4.8/cn/watcher-android-0.4.8.apk',
 };
 const CN_DESKTOP_WINDOWS = {
-  version: '0.3.5',
-  url: 'https://download.orulink.cn/WatcherRobot/desktop/cn/windows-exe-ota/releases/v0.3.5/desktop-cn-v0.3.5-windows-build.20261207.071631/WatcheRobot.Desktop_0.3.5_x64-setup.exe',
+  version: '0.3.6',
+  url: 'https://download.orulink.cn/WatcherRobot/desktop/cn/windows-exe-ota/releases/v0.3.6/desktop-cn-v0.3.6-windows-build.20261211.020012/WatcheRobot.Desktop_0.3.6_x64-setup.exe',
 };
 const CN_DESKTOP_MACOS = {
   version: '0.3.4',
@@ -19,17 +19,17 @@ const CN_DESKTOP_MACOS = {
 };
 
 const GLOBAL_DESKTOP_WINDOWS = {
-  version: '0.3.5',
-  url: 'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/desktop-global-v0.3.5/WatcheRobot.Desktop_0.3.5_x64-setup.exe',
+  version: '0.3.6',
+  url: 'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/desktop-global-v0.3.6/WatcheRobot.Desktop_0.3.6_x64-setup.exe',
 };
 const GLOBAL_DESKTOP_MACOS = {
   version: '0.3.4',
   url: 'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/desktop-global-v0.3.4/Watcher.Desktop.Global_0.3.4_aarch64.dmg',
 };
 
+const CN_APP_STORE_URL = 'https://apps.apple.com/cn/app/watcherobot/id6793041548';
 const GLOBAL_APP_STORE_URL = 'https://apps.apple.com/app/id6793041548';
 const GLOBAL_GOOGLE_PLAY_URL = 'https://play.google.com/store/apps/details?id=com.watcherrobotapp.global';
-const CN_TESTFLIGHT_URL = 'https://testflight.apple.com/join/XFCFsm5M';
 
 const region = ref<Region>(props.english ? 'global' : 'cn');
 
@@ -49,18 +49,18 @@ const mobileOptions = computed(() => {
   if (region.value === 'cn') {
     return [
       {
+        eyebrow: props.english ? 'Download on the' : '下载于',
+        title: 'App Store',
+        url: CN_APP_STORE_URL,
+        icon: 'apple' as const,
+        download: false,
+      },
+      {
         eyebrow: props.english ? 'Android Official APK' : 'Android 官方安装包',
         title: props.english ? `Download APK (v${CN_ANDROID.version})` : `直接下载 APK (v${CN_ANDROID.version})`,
         url: CN_ANDROID.url,
         icon: 'android' as const,
         download: true,
-      },
-      {
-        eyebrow: props.english ? 'iOS Beta' : 'iOS 体验版',
-        title: props.english ? 'Open TestFlight' : '前往 TestFlight',
-        url: CN_TESTFLIGHT_URL,
-        icon: 'testflight' as const,
-        download: false,
       },
     ];
   }
@@ -160,10 +160,6 @@ onMounted(() => {
           >
             <svg v-if="item.icon === 'apple'" class="badge-icon apple-badge-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
-            </svg>
-            <svg v-else-if="item.icon === 'testflight'" class="badge-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="1.5" y="1.5" width="21" height="21" rx="5.5" fill="#0A84FF" />
-              <path d="M12 5.4c.85 0 1.45.7 1.3 1.54l-.72 4.1 3.91-1.42c.8-.29 1.6.38 1.4 1.2-.13.54-.55.94-1.08 1.07l-3.93.96 2.4 3.23c.51.68.1 1.65-.74 1.76-.54.07-1.07-.2-1.31-.69L12 14.4l-1.23 2.75c-.24.49-.77.76-1.31.69-.84-.11-1.25-1.08-.74-1.76l2.4-3.23-3.93-.96c-.53-.13-.95-.53-1.08-1.07-.2-.82.6-1.49 1.4-1.2l3.91 1.42-.72-4.1C10.55 6.1 11.15 5.4 12 5.4z" fill="#FFFFFF" />
             </svg>
             <svg v-else-if="item.icon === 'play'" class="badge-icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M3.61 1.81C3.23 2.04 3 2.48 3 3.08v17.84c0 .6.23 1.04.61 1.27l10.2-10.19L3.61 1.81z" fill="#4285F4" />

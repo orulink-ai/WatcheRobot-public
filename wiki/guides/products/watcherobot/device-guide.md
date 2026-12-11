@@ -59,7 +59,7 @@
 
 ## 安装客户端 {#install-app}
 
-前往[软件下载页](../../guide/downloads.md)获取手机端 **WatcheRobot App**（Android APK / iOS App Store / TestFlight）与电脑端 **Watcher Desktop**（Windows `.exe` / macOS `.dmg`）安装包。页面提供**中国大陆版**与**海外版（Global）**，两版账号与内置应用广场不互通，请按所在地区选择后安装；不要把固件 ZIP 或 SDK wheel 当作客户端安装包。
+前往[软件下载页](../../guide/downloads.md)获取手机端 **WatcheRobot App**（Android APK / iOS App Store）与电脑端 **Watcher Desktop**（Windows `.exe` / macOS `.dmg`）安装包。页面提供**中国大陆版**与**海外版（Global）**，两版账号与内置应用广场不互通，请按所在地区选择后安装；不要把固件 ZIP 或 SDK wheel 当作客户端安装包。
 
 ## 扫码配置 Wi-Fi {#wifi}
 
