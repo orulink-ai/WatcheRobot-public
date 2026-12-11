@@ -156,9 +156,7 @@ export async function generate(sourceRoot, destination, ref = 'main', options = 
     catch(error) { if(error.code !== 'ENOENT') throw error; }
   }
   const downloads = options.downloads ?? (options.syncDownloads ? await resolveDownloadsManifest() : FALLBACK_DOWNLOADS);
-  const downloadsJson = JSON.stringify(downloads, null, 2) + '\n';
-  await writeFile(join(destination, 'downloads.json'), downloadsJson);
-  await writeFile(join(destination, 'public/downloads.json'), downloadsJson);
+  await writeFile(join(destination, 'downloads.json'), JSON.stringify(downloads, null, 2) + '\n');
   await writeFile(join(destination, 'catalog.json'), JSON.stringify(catalog, null, 2));
   await writeFile(join(destination, 'public/version.json'), JSON.stringify({repository:'orulink-ai/WatcheRobot-public', sourceRef:ref}, null, 2));
   return catalog;

@@ -35,7 +35,10 @@ export const FALLBACK_DOWNLOADS = {
   },
 };
 
-const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+const SEMVER_SOURCE = '\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?';
+const VERSION_PATTERN = new RegExp(`^${SEMVER_SOURCE}$`);
+const FILE_VERSION_PATTERN = new RegExp(`_(${SEMVER_SOURCE})_`);
+const TAG_VERSION_PATTERN = new RegExp(`v(${SEMVER_SOURCE})$`);
 
 function normalizeEntry(version, url, allowedPrefix) {
   const cleanVersion = typeof version === 'string' ? version.trim().replace(/^v/, '') : '';
@@ -44,6 +47,21 @@ function normalizeEntry(version, url, allowedPrefix) {
     return null;
   }
   return { version: cleanVersion, url: cleanUrl };
+}
+
+/** Compare two SemVer strings (`a > b` returns positive, `a < b` returns negative). */
+export function compareSemver(a, b) {
+  const [coreA, preA = ''] = String(a).split('-', 2);
+  const [coreB, preB = ''] = String(b).split('-', 2);
+  const partsA = coreA.split('.').map(Number);
+  const partsB = coreB.split('.').map(Number);
+  for (let i = 0; i < 3; i += 1) {
+    const diff = (partsA[i] || 0) - (partsB[i] || 0);
+    if (diff !== 0) return diff;
+  }
+  if (!preA && preB) return 1;
+  if (preA && !preB) return -1;
+  return preA.localeCompare(preB);
 }
 
 /** Parse CN Android OTA JSON (`android-update.json`). */
@@ -75,13 +93,19 @@ export function parseSparkleAppcastXml(xml, allowedPrefix) {
 }
 
 function versionFromReleaseAsset(release, assetName) {
-  const fileMatch = assetName.match(/_(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)_/);
+  const fileMatch = assetName.match(FILE_VERSION_PATTERN);
   if (fileMatch) return fileMatch[1];
-  const tagMatch = String(release?.tag_name ?? '').match(/v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/);
+  const tagMatch = String(release?.tag_name ?? '').match(TAG_VERSION_PATTERN);
   return tagMatch?.[1] ?? '';
 }
 
-/** Extract the newest published Global Windows & macOS installers from GitHub Releases API JSON. */
+function pickHigherSemver(current, candidate) {
+  if (!candidate) return current;
+  if (!current || compareSemver(candidate.version, current.version) > 0) return candidate;
+  return current;
+}
+
+/** Extract the highest-SemVer published Global Windows & macOS installers from GitHub Releases API JSON. */
 export function parseGitHubReleasesForGlobal(releases, allowedPrefix = GLOBAL_RELEASE_PREFIX) {
   if (!Array.isArray(releases)) return {};
   let globalDesktopWindows = null;
@@ -90,21 +114,18 @@ export function parseGitHubReleasesForGlobal(releases, allowedPrefix = GLOBAL_RE
     if (!release || release.draft || release.prerelease || !Array.isArray(release.assets)) continue;
     for (const asset of release.assets) {
       const name = String(asset?.name ?? '');
-      if (!globalDesktopWindows && /\.exe$/i.test(name)) {
-        globalDesktopWindows = normalizeEntry(
-          versionFromReleaseAsset(release, name),
-          asset.browser_download_url,
-          allowedPrefix,
+      if (/\.exe$/i.test(name)) {
+        globalDesktopWindows = pickHigherSemver(
+          globalDesktopWindows,
+          normalizeEntry(versionFromReleaseAsset(release, name), asset.browser_download_url, allowedPrefix),
         );
-      } else if (!globalDesktopMacos && /\.dmg$/i.test(name)) {
-        globalDesktopMacos = normalizeEntry(
-          versionFromReleaseAsset(release, name),
-          asset.browser_download_url,
-          allowedPrefix,
+      } else if (/\.dmg$/i.test(name)) {
+        globalDesktopMacos = pickHigherSemver(
+          globalDesktopMacos,
+          normalizeEntry(versionFromReleaseAsset(release, name), asset.browser_download_url, allowedPrefix),
         );
       }
     }
-    if (globalDesktopWindows && globalDesktopMacos) break;
   }
   const result = {};
   if (globalDesktopWindows) result.globalDesktopWindows = globalDesktopWindows;
@@ -113,75 +134,73 @@ export function parseGitHubReleasesForGlobal(releases, allowedPrefix = GLOBAL_RE
 }
 
 const FEED_SPECS = [
-  ['cnAndroid', DOWNLOAD_FEED_URLS.cnAndroid, 'json', (data) => parseAndroidManifest(data, CN_HOST_PREFIX)],
-  ['cnDesktopWindows', DOWNLOAD_FEED_URLS.cnDesktopWindows, 'json', (data) => parseTauriLatestJson(data, CN_HOST_PREFIX)],
-  ['cnDesktopMacos', DOWNLOAD_FEED_URLS.cnDesktopMacos, 'text', (xml) => parseSparkleAppcastXml(xml, CN_HOST_PREFIX)],
-  ['globalDesktopWindows', DOWNLOAD_FEED_URLS.globalDesktopWindows, 'json', (data) => parseTauriLatestJson(data, GLOBAL_RELEASE_PREFIX)],
-  ['globalDesktopMacos', DOWNLOAD_FEED_URLS.globalDesktopMacos, 'text', (xml) => parseSparkleAppcastXml(xml, GLOBAL_RELEASE_PREFIX)],
+  { key: 'cnAndroid', region: 'cn', url: DOWNLOAD_FEED_URLS.cnAndroid, format: 'json', parse: (data) => parseAndroidManifest(data, CN_HOST_PREFIX) },
+  { key: 'cnDesktopWindows', region: 'cn', url: DOWNLOAD_FEED_URLS.cnDesktopWindows, format: 'json', parse: (data) => parseTauriLatestJson(data, CN_HOST_PREFIX) },
+  { key: 'cnDesktopMacos', region: 'cn', url: DOWNLOAD_FEED_URLS.cnDesktopMacos, format: 'text', parse: (xml) => parseSparkleAppcastXml(xml, CN_HOST_PREFIX) },
+  { key: 'globalDesktopWindows', region: 'global', url: DOWNLOAD_FEED_URLS.globalDesktopWindows, format: 'json', parse: (data) => parseTauriLatestJson(data, GLOBAL_RELEASE_PREFIX) },
+  { key: 'globalDesktopMacos', region: 'global', url: DOWNLOAD_FEED_URLS.globalDesktopMacos, format: 'text', parse: (xml) => parseSparkleAppcastXml(xml, GLOBAL_RELEASE_PREFIX) },
 ];
 
 async function fetchFeed(url, format, fetcher, timeoutMs) {
-  const response = await fetcher(url, {
-    cache: 'no-store',
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  if (!response?.ok) return null;
-  return format === 'json' ? response.json() : response.text();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetcher(url, { cache: 'no-store', signal: controller.signal });
+    if (!response?.ok) return null;
+    return format === 'json' ? await response.json() : await response.text();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function collectFeedEntries(specs, fetcher, timeoutMs) {
+  const updates = {};
+  let successCount = 0;
+  const results = await Promise.allSettled(
+    specs.map(async (spec) => {
+      const payload = await fetchFeed(spec.url, spec.format, fetcher, timeoutMs);
+      return [spec.key, spec.parse(payload)];
+    }),
+  );
+  for (const result of results) {
+    if (result.status !== 'fulfilled') continue;
+    const [key, entry] = result.value;
+    if (entry) {
+      updates[key] = entry;
+      successCount += 1;
+    }
+  }
+  return { updates, successCount };
 }
 
 /**
  * Resolve the latest verified installer versions and URLs from public stable OTA feeds (used at build time).
  * Any feed error or unexpected payload safely falls back per-platform to `fallback`.
  */
-export async function resolveDownloadsManifest({
-  fetcher = fetch,
-  fallback = FALLBACK_DOWNLOADS,
-  timeoutMs = 8000,
-} = {}) {
-  const resolved = structuredClone(fallback);
-  const results = await Promise.allSettled(
-    FEED_SPECS.map(async ([key, url, format, parse]) => {
-      const payload = await fetchFeed(url, format, fetcher, timeoutMs);
-      const parsed = parse(payload);
-      return [key, parsed];
-    }),
-  );
-  for (const result of results) {
-    if (result.status !== 'fulfilled') continue;
-    const [key, entry] = result.value;
-    if (entry) resolved[key] = entry;
-  }
-  return resolved;
+export async function resolveDownloadsManifest({ fetcher = fetch, fallback = FALLBACK_DOWNLOADS, timeoutMs = 8000 } = {}) {
+  const { updates } = await collectFeedEntries(FEED_SPECS, fetcher, timeoutMs);
+  return { ...structuredClone(fallback), ...updates };
 }
 
 /**
  * Refresh live download metadata in the browser for the selected region (`'cn'` or `'global'`).
- * Uses CORS-safe endpoints (`download.orulink.cn` for CN; `api.github.com` for Global) and keeps existing values on failure.
+ * Returns `{ updates, ok }` containing only that region's resolved entries so concurrent switches never overwrite other regions.
  */
-export async function refreshRegionDownloads(
-  region,
-  { fetcher = fetch, current = FALLBACK_DOWNLOADS, timeoutMs = 4000 } = {},
-) {
-  const next = { ...current };
+export async function refreshRegionDownloads(region, { fetcher = fetch, timeoutMs = 4000 } = {}) {
   if (region === 'cn') {
-    const cnSpecs = FEED_SPECS.slice(0, 3);
-    const results = await Promise.allSettled(
-      cnSpecs.map(async ([key, url, format, parse]) => [key, parse(await fetchFeed(url, format, fetcher, timeoutMs))]),
-    );
-    for (const result of results) {
-      if (result.status !== 'fulfilled') continue;
-      const [key, entry] = result.value;
-      if (entry) next[key] = entry;
-    }
-    return next;
+    const cnSpecs = FEED_SPECS.filter((spec) => spec.region === 'cn');
+    const { updates, successCount } = await collectFeedEntries(cnSpecs, fetcher, timeoutMs);
+    return { updates, ok: successCount === cnSpecs.length };
   }
   if (region === 'global') {
     try {
       const releases = await fetchFeed(GLOBAL_RELEASES_API_URL, 'json', fetcher, timeoutMs);
-      return { ...next, ...parseGitHubReleasesForGlobal(releases) };
+      if (!Array.isArray(releases)) return { updates: {}, ok: false };
+      const updates = parseGitHubReleasesForGlobal(releases);
+      return { updates, ok: Object.keys(updates).length > 0 };
     } catch {
-      return next;
+      return { updates: {}, ok: false };
     }
   }
-  return next;
+  return { updates: {}, ok: false };
 }
