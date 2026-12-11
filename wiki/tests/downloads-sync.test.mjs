@@ -124,11 +124,13 @@ test('resolveDownloadsManifest updates from live feeds and falls back per-platfo
   assert.equal(resolved.globalDesktopMacos.version, FALLBACK_DOWNLOADS.globalDesktopMacos.version);
 });
 
-test('parseGitHubReleasesForGlobal picks newest published exe and dmg across releases', () => {
+test('parseGitHubReleasesForGlobal picks highest SemVer published exe and dmg regardless of API order', () => {
   const releases = [
     { tag_name: 'ota-global-stable', draft: false, prerelease: false, assets: [{ name: 'latest.json', browser_download_url: 'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/ota-global-stable/latest.json' }] },
     { tag_name: 'desktop-global-v0.3.8', draft: false, prerelease: true, assets: [{ name: 'WatcheRobot.Desktop_0.3.8_x64-setup.exe', browser_download_url: 'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/desktop-global-v0.3.8/WatcheRobot.Desktop_0.3.8_x64-setup.exe' }] },
+    { tag_name: 'desktop-global-v0.3.5', draft: false, prerelease: false, assets: [{ name: 'WatcheRobot.Desktop_0.3.5_x64-setup.exe', browser_download_url: 'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/desktop-global-v0.3.5/WatcheRobot.Desktop_0.3.5_x64-setup.exe' }] },
     { tag_name: 'desktop-global-v0.3.7', draft: false, prerelease: false, assets: [{ name: 'WatcheRobot.Desktop_0.3.7_x64-setup.exe', browser_download_url: 'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/desktop-global-v0.3.7/WatcheRobot.Desktop_0.3.7_x64-setup.exe' }] },
+    { tag_name: 'desktop-global-v0.3.4', draft: false, prerelease: false, assets: [{ name: 'Watcher.Desktop.Global_0.3.4_aarch64.dmg', browser_download_url: 'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/desktop-global-v0.3.4/Watcher.Desktop.Global_0.3.4_aarch64.dmg' }] },
     { tag_name: 'desktop-global-v0.3.6', draft: false, prerelease: false, assets: [{ name: 'Watcher.Desktop.Global_0.3.6_aarch64.dmg', browser_download_url: 'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/desktop-global-v0.3.6/Watcher.Desktop.Global_0.3.6_aarch64.dmg' }] },
   ];
   assert.deepEqual(parseGitHubReleasesForGlobal(releases), {
@@ -143,7 +145,7 @@ test('parseGitHubReleasesForGlobal picks newest published exe and dmg across rel
   });
 });
 
-test('refreshRegionDownloads updates only the requested region and keeps existing values on failure', async () => {
+test('refreshRegionDownloads returns only the requested region updates and reports ok status for retry', async () => {
   const fetcher = async (url) => {
     if (url === GLOBAL_RELEASES_API_URL) {
       return {
@@ -175,17 +177,21 @@ test('refreshRegionDownloads updates only the requested region and keeps existin
     return { ok: false };
   };
 
-  const afterGlobal = await refreshRegionDownloads('global', { fetcher, current: FALLBACK_DOWNLOADS });
-  assert.equal(afterGlobal.globalDesktopWindows.version, '0.3.7');
-  assert.equal(afterGlobal.globalDesktopMacos.version, FALLBACK_DOWNLOADS.globalDesktopMacos.version);
-  assert.equal(afterGlobal.cnAndroid.version, FALLBACK_DOWNLOADS.cnAndroid.version);
+  const globalResult = await refreshRegionDownloads('global', { fetcher });
+  assert.equal(globalResult.ok, true);
+  assert.deepEqual(Object.keys(globalResult.updates), ['globalDesktopWindows']);
+  assert.equal(globalResult.updates.globalDesktopWindows.version, '0.3.7');
 
-  const afterCn = await refreshRegionDownloads('cn', { fetcher, current: afterGlobal });
-  assert.equal(afterCn.cnAndroid.version, '0.4.9');
-  assert.equal(afterCn.globalDesktopWindows.version, '0.3.7');
+  const partialCnResult = await refreshRegionDownloads('cn', { fetcher });
+  assert.equal(partialCnResult.ok, false);
+  assert.deepEqual(Object.keys(partialCnResult.updates), ['cnAndroid']);
+  assert.equal(partialCnResult.updates.cnAndroid.version, '0.4.9');
+
+  const failedGlobal = await refreshRegionDownloads('global', { fetcher: async () => ({ ok: false }) });
+  assert.deepEqual(failedGlobal, { updates: {}, ok: false });
 });
 
-test('generate writes downloads.json to generated root and public output', async () => {
+test('generate writes downloads.json to generated root only', async () => {
   const root = await mkdtemp(join(tmpdir(), 'watche-downloads-gen-'));
   const output = join(root, 'out');
   try {
@@ -194,9 +200,8 @@ test('generate writes downloads.json to generated root and public output', async
     await writeFile(join(root, 'README.md'), '# Project');
     await generate(root, output, 'v1', { downloads: FALLBACK_DOWNLOADS });
     const internal = JSON.parse(await readFile(join(output, 'downloads.json'), 'utf8'));
-    const publicCopy = JSON.parse(await readFile(join(output, 'public/downloads.json'), 'utf8'));
     assert.deepEqual(internal, FALLBACK_DOWNLOADS);
-    assert.deepEqual(publicCopy, FALLBACK_DOWNLOADS);
+    await assert.rejects(readFile(join(output, 'public/downloads.json')), { code: 'ENOENT' });
   } finally {
     await rm(root, { recursive: true, force: true });
   }

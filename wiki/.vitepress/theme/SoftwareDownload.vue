@@ -9,6 +9,8 @@ type Region = 'cn' | 'global';
 
 const liveDownloads = ref(downloadsManifest);
 const refreshedRegions = new Set<Region>();
+const inFlightRegions = new Set<Region>();
+let isMounted = false;
 
 const CN_APP_STORE_URL = 'https://apps.apple.com/cn/app/watcherobot/id6793041548';
 const GLOBAL_APP_STORE_URL = 'https://apps.apple.com/app/id6793041548';
@@ -30,6 +32,7 @@ watch(
   () => props.english,
   isEn => {
     region.value = isEn ? 'global' : 'cn';
+    if (isMounted) void syncRegionInBrowser(region.value);
   },
   { immediate: true },
 );
@@ -40,9 +43,17 @@ function setRegion(next: Region) {
 }
 
 async function syncRegionInBrowser(target: Region) {
-  if (typeof window === 'undefined' || refreshedRegions.has(target)) return;
-  refreshedRegions.add(target);
-  liveDownloads.value = await refreshRegionDownloads(target, { current: liveDownloads.value });
+  if (typeof window === 'undefined' || refreshedRegions.has(target) || inFlightRegions.has(target)) return;
+  inFlightRegions.add(target);
+  try {
+    const { updates, ok } = await refreshRegionDownloads(target);
+    if (Object.keys(updates).length > 0) {
+      liveDownloads.value = { ...liveDownloads.value, ...updates };
+    }
+    if (ok) refreshedRegions.add(target);
+  } finally {
+    inFlightRegions.delete(target);
+  }
 }
 
 const mobileOptions = computed(() => {
@@ -86,6 +97,7 @@ const desktopDownloads = computed(() => {
 });
 
 onMounted(() => {
+  isMounted = true;
   const queryRegion = new URLSearchParams(window.location.search).get('region');
   if (queryRegion === 'cn' || queryRegion === 'global') {
     region.value = queryRegion;
