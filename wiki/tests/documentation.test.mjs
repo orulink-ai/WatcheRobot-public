@@ -211,7 +211,7 @@ test('software downloads page is bilingual with verified CN/Global app & desktop
     '../../.generated/downloads.json',
     '../../downloads-sync.mjs',
     'https://apps.apple.com/cn/app/watcherobot/id6793041548',
-    'https://apps.apple.com/app/id6793041548',
+    'https://apps.apple.com/app/id6845309974',
     'com.watcherrobotapp.global',
   ]) {
     assert.ok(component.includes(urlPart), `SoftwareDownload.vue missing ${urlPart}`);

@@ -13,7 +13,7 @@ const inFlightRegions = new Set<Region>();
 let isMounted = false;
 
 const CN_APP_STORE_URL = 'https://apps.apple.com/cn/app/watcherobot/id6793041548';
-const GLOBAL_APP_STORE_URL = 'https://apps.apple.com/app/id6793041548';
+const GLOBAL_APP_STORE_URL = 'https://apps.apple.com/app/id6845309974';
 const GLOBAL_GOOGLE_PLAY_URL = 'https://play.google.com/store/apps/details?id=com.watcherrobotapp.global';
 
 function appStoreOption(url: string) {
