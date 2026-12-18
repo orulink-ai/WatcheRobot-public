@@ -1,5 +1,5 @@
 const groups = [
-  ['使用指南', 'User guides', '/', [
+  ['使用指南', 'User guides', null, [
     '/guide/getting-started',
     '/guide/downloads',
     '/products/watcherobot/device-guide',
@@ -40,7 +40,7 @@ function buildEntries(entries, pages, lang) {
     const node = {text: lang === 'zh' ? zh : en};
     if (target) node.link = target.route;
     if (items.length) {
-      node.collapsed = false;
+      node.collapsed = true;
       node.items = items;
     }
     return node;
@@ -51,5 +51,6 @@ function buildEntries(entries, pages, lang) {
 export function buildSidebar(catalog, lang) {
   const pages = new Map(catalog.filter(page => page.lang === lang).map(page => [page.route, page]));
   const items = buildEntries(groups, pages, lang);
-  return items.length ? [{text:'WatcheRobot', items}] : [];
+  const home = pages.get(lang === 'zh' ? '/' : '/en/');
+  return items.length ? [{text: 'WatcheRobot', ...(home ? {link: home.route} : {}), items}] : [];
 }
