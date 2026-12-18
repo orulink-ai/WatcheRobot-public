@@ -82,25 +82,29 @@ test('App & Firmware Dev unifies Python SDK, Custom MCP, and C SDK under clickab
       route: prefix + route,
       title: route,
     }));
-    const groups = buildSidebar(catalog, lang)[0].items;
+    const sidebar = buildSidebar(catalog, lang);
+    const groups = sidebar[0].items;
     assert.deepEqual(
       groups.map(g => g.text),
       lang === 'zh'
         ? ['使用指南', '硬件与教程', '应用与固件开发', '支持与贡献']
         : ['User guides', 'Hardware & Tutorials', 'App & Firmware Dev', 'Support and contribution'],
     );
-    assert.equal(groups[0].link, prefix + '/');
+    assert.equal(sidebar[0].link, prefix + '/');
+    assert.equal(groups[0].link, undefined);
+    assert.equal(groups[0].collapsed, true);
     assert.deepEqual(groups[0].items.map(i => i.link), userGuideItems.map(r => prefix + r));
     assert.equal(groups[1].link, prefix + '/guide/reproduction');
+    assert.equal(groups[1].collapsed, true);
     assert.deepEqual(groups[1].items.map(i => i.link), tutorialItems.map(r => prefix + r));
 
     const devGroup = groups[2];
     assert.equal(devGroup.link, prefix + '/guide/develop');
-    assert.equal(devGroup.collapsed, false);
+    assert.equal(devGroup.collapsed, true);
     assert.equal(devGroup.items.length, 4);
     assert.equal(devGroup.items[0].text, 'Python SDK');
     assert.equal(devGroup.items[0].link, prefix + '/sdk/');
-    assert.equal(devGroup.items[0].collapsed, false);
+    assert.equal(devGroup.items[0].collapsed, true);
     assert.deepEqual(devGroup.items[0].items.map(i => i.link), pythonItems.map(r => prefix + r));
     assert.equal(devGroup.items[1].link, prefix + '/guide/custom-mcp');
     assert.equal(devGroup.items[1].items, undefined);
