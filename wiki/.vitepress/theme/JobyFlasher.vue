@@ -1,13 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import {
-  DEFAULT_MIN_ESP_FOR_STM32,
   JOBY_PROXY_BASE,
   JOBY_RELEASES_API_URL,
   JOBY_RELEASES_PAGE_URL,
   WATCHE_SERIAL_FILTERS,
   buildFlashPlan,
-  checkStm32OnlyCompatibility,
   formatBytes,
   lookupSha256,
   md5Hex,
@@ -20,7 +18,6 @@ import {
 
 const props = defineProps<{ english?: boolean }>();
 
-type FlashMode = 'joby_and_stm32' | 'stm32_only';
 type ConnectionPhase = 'idle' | 'probing' | 'connecting' | 'connected' | 'disconnecting';
 type FlashPhase = 'idle' | 'downloading' | 'parsing' | 'flashing' | 'syncing' | 'done' | 'warning' | 'error';
 
@@ -71,10 +68,8 @@ const releaseError = ref('');
 const proxyAvailable = ref(true);
 const jobyRelease = ref<ReleaseEntry | null>(null);
 const stm32Release = ref<ReleaseEntry | null>(null);
-const minEspVersionForStm32 = ref(DEFAULT_MIN_ESP_FOR_STM32);
 
 // Flash options
-const flashMode = ref<FlashMode>('joby_and_stm32');
 const factoryReset = ref(false);
 const baudrate = ref<number>(460800);
 
@@ -177,13 +172,8 @@ const isBusy = computed(
     flashPhase.value === 'syncing',
 );
 
-const stm32Compat = computed(() =>
-  checkStm32OnlyCompatibility(deviceInfo.value, minEspVersionForStm32.value),
-);
-
 const firmwareReady = computed(() => {
   if (!proxyAvailable.value) return false;
-  if (flashMode.value === 'stm32_only') return Boolean(stm32Release.value);
   return Boolean(jobyRelease.value && stm32Release.value);
 });
 
@@ -192,7 +182,6 @@ const canStartFlash = computed(() => {
   if (connectionPhase.value !== 'connected' || !detectedChip.value) return false;
   if (isBusy.value) return false;
   if (!firmwareReady.value) return false;
-  if (flashMode.value === 'stm32_only' && !stm32Compat.value.compatible) return false;
   return true;
 });
 
@@ -214,9 +203,6 @@ const primaryActionLabel = computed(() => {
   if (flashPhase.value === 'parsing') return t('正在解析固件分段…', 'Unpacking segments…');
   if (flashPhase.value === 'flashing') return t('正在写入设备闪存…', 'Flashing ESP32-S3…');
   if (flashPhase.value === 'syncing') return t('正在同步底盘 STM32…', 'Syncing chassis STM32…');
-  if (flashMode.value === 'stm32_only') {
-    return t('开始更新底盘 STM32', 'Flash Chassis STM32 Only');
-  }
   return t('一键烧录 JOBY 固件 + 底盘 STM32', 'Flash JOBY Firmware + Chassis STM32');
 });
 
@@ -276,20 +262,6 @@ async function loadReleases() {
     jobyRelease.value = selected.joby as ReleaseEntry | null;
     stm32Release.value = selected.stm32 as ReleaseEntry | null;
     proxyAvailable.value = viaProxy;
-
-    if (viaProxy && selected.stm32?.metadataProxyUrl) {
-      try {
-        const metaResp = await fetch(selected.stm32.metadataProxyUrl);
-        if (metaResp.ok) {
-          const meta = await metaResp.json();
-          if (typeof meta?.min_esp_version === 'string' && meta.min_esp_version.trim()) {
-            minEspVersionForStm32.value = meta.min_esp_version.trim();
-          }
-        }
-      } catch {
-        // Non-fatal: keep default min_esp_version.
-      }
-    }
 
     if (!selected.joby && !selected.stm32) {
       releaseError.value = t(
@@ -442,9 +414,6 @@ async function initializeEsp32OnPort(port: any, epoch: number): Promise<'connect
         `Identified ESP32-S3: head ${probed.firmwareVersion ?? 'unknown'}, STM32 ${probed.stm32Version ?? 'unknown'}${probed.stm32Dirty ? ' (dirty)' : ''}`,
       ),
     );
-    if (flashMode.value === 'stm32_only' && !checkStm32OnlyCompatibility(probed, minEspVersionForStm32.value).compatible) {
-      flashMode.value = 'joby_and_stm32';
-    }
   }
 
   // Phase 2: Handshake with ROM bootloader. Use fast 3-attempt probe when WRSD/2 didn't answer
@@ -810,23 +779,17 @@ async function waitForStm32SyncAfterReboot(port: any, expectedStm32Version: stri
 async function startFlashing() {
   if (!canStartFlash.value || !espLoader || !espTransport || !serialPort) return;
 
-  const mode = flashMode.value;
-  const willReset = mode === 'joby_and_stm32' && factoryReset.value;
+  const willReset = factoryReset.value;
 
   const confirmText = willReset
     ? t(
-        '确认开始烧录并恢复出厂设置？这将清除机器人已保存的 Wi-Fi 与账号绑定信息，烧录期间请勿拔掉 USB 线。',
-        'Start flashing and factory reset the device? Saved Wi-Fi credentials and account binding will be cleared. Do not unplug USB during flashing.',
+        '确认开始烧录（JOBY 固件 + 底盘 STM32）并恢复出厂设置？这将清除机器人已保存的 Wi-Fi 与账号绑定信息，烧录期间请勿拔掉 USB 线。',
+        'Start flashing (JOBY + Chassis STM32) and factory reset? Saved Wi-Fi credentials and account binding will be cleared. Do not unplug USB during flashing.',
       )
-    : mode === 'stm32_only'
-      ? t(
-          '确认仅更新底盘 STM32 固件？约需 10 秒，不会改动头部固件与 Wi-Fi 设置。请保持底座连接并勿断电。',
-          'Update chassis STM32 firmware only? Takes ~10 seconds without changing ESP32 firmware or Wi-Fi settings. Keep the robot seated on its base.',
-        )
-      : t(
-          '确认开始烧录海外版 JOBY 固件？整个过程约需 1~2 分钟，期间请保持 USB 连接且不要关闭本网页。',
-          'Start flashing Global JOBY firmware? This takes about 1–2 minutes. Keep USB connected and do not close this tab.',
-        );
+    : t(
+        '确认开始烧录海外版 JOBY 固件与底盘 STM32？整个过程约需 1~2 分钟，期间请保持 USB 与底座连接且不要关闭本网页。',
+        'Start flashing Global JOBY firmware and chassis STM32? This takes about 1–2 minutes. Keep USB and the base connected and do not close this tab.',
+      );
 
   if (typeof window !== 'undefined' && !window.confirm(confirmText)) return;
 
@@ -842,37 +805,33 @@ async function startFlashing() {
   statusDetail.value = '';
 
   try {
-    const needJoby = mode === 'joby_and_stm32';
     const jobyMeta = jobyRelease.value;
     const stm32Meta = stm32Release.value;
 
-    if (needJoby && !jobyMeta) throw new Error('Missing JOBY release metadata');
+    if (!jobyMeta) throw new Error('Missing JOBY release metadata');
     if (!stm32Meta) throw new Error('Missing STM32 release metadata');
 
-    let jobyPkg: any = null;
-    if (needJoby && jobyMeta) {
-      statusHeadline.value = t(
-        `正在下载 JOBY 固件 ${jobyMeta.displayVersion}（${formatBytes(jobyMeta.assetSize)}）…`,
-        `Downloading JOBY firmware ${jobyMeta.displayVersion} (${formatBytes(jobyMeta.assetSize)})…`,
-      );
-      appendLog(t(`开始下载 ${jobyMeta.assetName}…`, `Downloading ${jobyMeta.assetName}…`));
-      const jobyZipBytes = await downloadWithProgress(jobyMeta.proxyDownloadUrl, jobyMeta.assetSize, r => {
-        progressPercent.value = Math.max(1, Math.round(1 + r * 12));
-      });
-      await verifyAssetSha256(jobyMeta, jobyZipBytes);
+    statusHeadline.value = t(
+      `正在下载 JOBY 固件 ${jobyMeta.displayVersion}（${formatBytes(jobyMeta.assetSize)}）…`,
+      `Downloading JOBY firmware ${jobyMeta.displayVersion} (${formatBytes(jobyMeta.assetSize)})…`,
+    );
+    appendLog(t(`开始下载 ${jobyMeta.assetName}…`, `Downloading ${jobyMeta.assetName}…`));
+    const jobyZipBytes = await downloadWithProgress(jobyMeta.proxyDownloadUrl, jobyMeta.assetSize, r => {
+      progressPercent.value = Math.max(1, Math.round(1 + r * 12));
+    });
+    await verifyAssetSha256(jobyMeta, jobyZipBytes);
 
-      flashPhase.value = 'parsing';
-      progressPercent.value = 15;
-      statusHeadline.value = t('正在解压并逐段校验 JOBY 固件…', 'Unpacking and verifying JOBY segments…');
-      const { unzipSync } = await import('fflate');
-      jobyPkg = await parseJobyFirmwareZip(jobyZipBytes, unzipSync);
-      appendLog(
-        t(
-          `JOBY 固件校验通过（${jobyPkg.metadata.version}，共 ${jobyPkg.segments.length} 个分段，${formatBytes(jobyPkg.totalBytes)}）`,
-          `JOBY firmware verified (${jobyPkg.metadata.version}, ${jobyPkg.segments.length} segments, ${formatBytes(jobyPkg.totalBytes)})`,
-        ),
-      );
-    }
+    flashPhase.value = 'parsing';
+    progressPercent.value = 15;
+    statusHeadline.value = t('正在解压并逐段校验 JOBY 固件…', 'Unpacking and verifying JOBY segments…');
+    const { unzipSync } = await import('fflate');
+    const jobyPkg = await parseJobyFirmwareZip(jobyZipBytes, unzipSync);
+    appendLog(
+      t(
+        `JOBY 固件校验通过（${jobyPkg.metadata.version}，共 ${jobyPkg.segments.length} 个分段，${formatBytes(jobyPkg.totalBytes)}）`,
+        `JOBY firmware verified (${jobyPkg.metadata.version}, ${jobyPkg.segments.length} segments, ${formatBytes(jobyPkg.totalBytes)})`,
+      ),
+    );
 
     flashPhase.value = 'downloading';
     statusHeadline.value = t(
@@ -888,7 +847,7 @@ async function startFlashing() {
     if (epoch !== connectionEpoch) return;
 
     const plan = buildFlashPlan({
-      mode,
+      mode: 'joby_and_stm32',
       jobyPackage: jobyPkg,
       stmotaBytes,
       factoryReset: willReset,
@@ -963,8 +922,8 @@ async function startFlashing() {
       flashPhase.value = 'warning';
       statusHeadline.value = t('头部固件已写入，但底盘 STM32 同步未完成', 'ESP32 flashed, but chassis STM32 sync failed');
       statusDetail.value = t(
-        '请检查头部与底盘触点连接是否稳固，重新连接后可单独执行一次「仅更新底盘 STM32」。',
-        'Check the magnetic/pogo base contact, reconnect USB, and run "Update Chassis STM32 Only" again.',
+        '请检查头部与底盘触点连接是否稳固，重新连接后再次执行烧录即可。',
+        'Check that the robot head is seated firmly on the base contacts, reconnect USB, and flash again.',
       );
       appendLog(t('警告：设备回报底盘 STM32 同步失败。', 'Warning: device reported STM32 sync failure.'));
     } else if (syncResult.status === 'unsupported') {
@@ -1209,78 +1168,30 @@ onBeforeUnmount(() => {
             <template v-if="deviceInfo.stm32Dirty">({{ t('待修复', 'dirty') }})</template>
           </strong>
         </span>
-        <span class="jf-info-chip">
-          {{ t('仅更底盘支持', 'STM32-only support') }}:
-          <strong>{{ deviceInfo.supportsStm32Staged ? t('支持', 'Yes') : t('需先更新头部', 'Requires ESP32 update') }}</strong>
-        </span>
       </div>
 
       <p v-if="connectionError" class="jf-inline-err">{{ connectionError }}</p>
     </section>
 
-    <!-- Step 3: Flash Options & Action -->
+    <!-- Step 3: Flash Action -->
     <section class="jf-card">
       <div class="jf-card-head">
         <div class="jf-step-title">
           <span class="jf-step-num">3</span>
-          <h3>{{ t('选择更新方式并开始烧录', 'Choose Update Mode & Flash') }}</h3>
+          <h3>{{ t('开始烧录（同时更新 JOBY 固件与底盘 STM32）', 'Start Flashing (JOBY Firmware + Chassis STM32)') }}</h3>
         </div>
       </div>
 
-      <div class="jf-mode-grid" role="radiogroup">
-        <label :class="['jf-mode-option', { 'is-selected': flashMode === 'joby_and_stm32' }]">
-          <input v-model="flashMode" type="radio" value="joby_and_stm32" :disabled="isBusy" />
-          <div>
-            <div class="jf-mode-title">
-              {{ t('更新 JOBY 固件 + 底盘 STM32', 'Update JOBY Firmware + Chassis STM32') }}
-              <span class="jf-badge">{{ t('推荐', 'Recommended') }}</span>
-            </div>
-            <p class="jf-mode-desc">
-              {{
-                t(
-                  '一次写入头部海外版 JOBY 固件并预置底盘 STM32，重启后约 10 秒自动完成底盘同步。默认保留 Wi-Fi 与账号绑定。',
-                  'Flashes Global JOBY head firmware and stages chassis STM32 in one pass, then auto-syncs the chassis (~10s) on reboot. Keeps Wi-Fi and account binding by default.',
-                )
-              }}
-            </p>
-          </div>
-        </label>
+      <p class="jf-desc">
+        {{
+          t(
+            '默认一次写入海外版 JOBY 头部固件与配套底盘 STM32 固件；写入完成后设备自动重启，并在约 10 秒内通过底座触点完成底盘同步。默认保留 Wi-Fi 与账号绑定。',
+            'Flashes the latest Global JOBY head firmware together with the matching chassis STM32 package in one pass. After reboot, the chassis auto-syncs over the base contacts in ~10 seconds. Wi-Fi and account binding are kept by default.',
+          )
+        }}
+      </p>
 
-        <label
-          :class="[
-            'jf-mode-option',
-            {
-              'is-selected': flashMode === 'stm32_only',
-              'is-disabled': !stm32Compat.compatible,
-            },
-          ]"
-        >
-          <input
-            v-model="flashMode"
-            type="radio"
-            value="stm32_only"
-            :disabled="isBusy || !stm32Compat.compatible"
-          />
-          <div>
-            <div class="jf-mode-title">{{ t('仅更新底盘 STM32（约 10 秒）', 'Update Chassis STM32 Only (~10s)') }}</div>
-            <p class="jf-mode-desc">
-              {{
-                !stm32Compat.compatible
-                  ? t(
-                      `当前头部固件低于 v${minEspVersionForStm32} 或不支持暂存同步，请先选择左侧完整更新。`,
-                      `Head firmware is below v${minEspVersionForStm32} or lacks staged sync support. Use the full update option instead.`,
-                    )
-                  : t(
-                      `仅写入 58 KB 底盘签名包，不改动头部固件和用户配置（要求头部固件 ≥ v${minEspVersionForStm32}）。`,
-                      `Writes only the 58 KB signed STM32 package without touching head firmware or user settings (requires head firmware ≥ v${minEspVersionForStm32}).`,
-                    )
-              }}
-            </p>
-          </div>
-        </label>
-      </div>
-
-      <label v-if="flashMode === 'joby_and_stm32'" class="jf-reset-option">
+      <label class="jf-reset-option">
         <input v-model="factoryReset" type="checkbox" :disabled="isBusy" />
         <span>
           {{
@@ -1448,8 +1359,7 @@ onBeforeUnmount(() => {
   background: var(--vp-c-bg-elv);
 }
 
-.jf-release-grid,
-.jf-mode-grid {
+.jf-release-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
@@ -1546,61 +1456,11 @@ onBeforeUnmount(() => {
   color: var(--vp-c-text-1);
 }
 
-.jf-mode-option {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 14px 16px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 8px;
-  background: var(--vp-c-bg-elv);
-  cursor: pointer;
-}
-
-.jf-mode-option.is-selected {
-  border-color: var(--vp-c-brand-1);
-}
-
-.jf-mode-option.is-disabled {
-  opacity: 0.58;
-  cursor: not-allowed;
-}
-
-.jf-mode-option input[type='radio'] {
-  margin-top: 3px;
-}
-
-.jf-mode-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--vp-c-text-1);
-}
-
-.jf-badge {
-  padding: 1px 7px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 550;
-  background: var(--vp-button-brand-bg);
-  color: var(--vp-button-brand-text);
-}
-
-.jf-mode-desc {
-  margin: 6px 0 0;
-  font-size: 12.5px;
-  line-height: 1.55;
-  color: var(--vp-c-text-2);
-}
-
 .jf-reset-option {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 8px;
   font-size: 13px;
   color: var(--vp-c-text-2);
   cursor: pointer;
@@ -1848,8 +1708,7 @@ onBeforeUnmount(() => {
     padding: 16px;
   }
 
-  .jf-release-grid,
-  .jf-mode-grid {
+  .jf-release-grid {
     grid-template-columns: 1fr;
   }
 }

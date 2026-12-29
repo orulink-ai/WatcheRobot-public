@@ -26,8 +26,7 @@ The robot head shares a single dual-channel USB-UART bridge chip (CH342) between
 
 ## Chassis STM32 sync notes {#stm32}
 
-- **One-click full update (Recommended)**: Flashes both the Global JOBY head firmware and the signed chassis STM32 package in a single USB write. After reboot, ESP32 automatically syncs the chassis STM32 over the base contacts in about **10 seconds**.
-- **Chassis STM32 only**: When your head firmware is already **`v2.3.4` or newer**, you can update only the chassis STM32 (~10 seconds) without modifying head firmware, Wi-Fi settings, or account binding.
+- **Unified update by default**: Standalone chassis-only flashing is not supported on this page. Every flash writes both the Global JOBY head firmware and the matching signed chassis STM32 package in a single USB pass; after reboot, ESP32 automatically syncs the chassis over the base contacts in about **10 seconds**.
 - **Hard-brick recovery**: If the chassis loses power mid-sync and can no longer boot over USB, recover it with an ST-LINK following the [flashing guide](../../../../../docs/flashing.md).
 
 ## FAQ {#faq}
