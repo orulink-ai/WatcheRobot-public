@@ -31,10 +31,11 @@ import {
   resolveStmotaPartition,
   selectLatestJobyAndStm32Releases,
   sha256Hex,
+  stripAnsiEscapeCodes,
   validateStmotaBytes,
   verifyReleaseAssetIntegrity,
 } from '../joby-firmware.mjs';
-import { parseJobyProxyRequest } from '../joby-dev-proxy.mjs';
+import { createJobyProxyHandler, parseJobyProxyRequest } from '../joby-dev-proxy.mjs';
 
 function makeValidStmota(payloadLength = 8192) {
   const bytes = new Uint8Array(4096 + payloadLength);
@@ -203,6 +204,10 @@ test('parseEspAppDesc, classifyDeviceEdition, and classifyDeviceAcrossSlots bloc
   // Multi-slot: a stale JOBY ota_0 behind a non-JOBY ota_1 MUST still hard-block as non_joby
   assert.equal(classifyDeviceAcrossSlots([jobyDesc, stdDesc]).edition, 'non_joby');
   assert.equal(classifyDeviceAcrossSlots([jobyDesc, null]).edition, 'joby');
+  // Incomplete read must downgrade joby -> unknown so a readable JOBY slot cannot mask an unreadable slot,
+  // while still hard-blocking when a confirmed non-JOBY slot was read.
+  assert.equal(classifyDeviceAcrossSlots([jobyDesc], { incompleteRead: true }).edition, 'unknown');
+  assert.equal(classifyDeviceAcrossSlots([jobyDesc, stdDesc], { incompleteRead: true }).edition, 'non_joby');
 
   const blank = new Uint8Array(0x120).fill(0xff);
   assert.equal(parseEspAppDesc(blank), null);
@@ -438,6 +443,143 @@ test('createBootSyncTracker prevents premature success across version mismatch, 
     'I (4210) SU: Staged STM32 v0.1.8 (deadbeef) already active and clean; clearing stmota header',
   ]);
   assert.equal(r7.snapshot.terminal, false);
+
+  // ANSI-colored ESP-IDF boot logs must not corrupt version or WRSD/2 tokens
+  assert.equal(stripAnsiEscapeCodes('\x1b[0;32mI (50) app_init: App version: v2.3.12-joby\x1b[0m'), 'I (50) app_init: App version: v2.3.12-joby');
+  assert.deepEqual(
+    parseBootLogLine('\x1b[0;32mI (50) app_init: App version: v2.3.12-joby\x1b[0m'),
+    { type: 'esp_version', version: 'v2.3.12-joby' },
+  );
+  const t8 = createBootSyncTracker({ expectedEspVersion: '2.3.12-joby', expectedStm32Version: '0.1.8' });
+  const r8 = t8.feedBatch([
+    '\x1b[0;32mI (50) app_init: App version: v2.3.12-joby\x1b[0m',
+    '\x1b[0;32mWRSD/2 READY v1.0.0 mounted 1024 4096 fw=2.3.12-joby stm32=0.1.8 stm32_dirty=0 stm32_sync=done caps=stm32_staged_v1\x1b[0m',
+  ]);
+  assert.equal(r8.snapshot.terminal, true);
+  assert.equal(r8.snapshot.status, 'synced');
+  assert.equal(r8.snapshot.espVersion, '2.3.12-joby');
+  assert.equal(r8.snapshot.stm32Version, 'v0.1.8');
+
+  // Stale pre-update stm32Version observed during sync (even if stm32_sync_started was missed)
+  // must be cleared on stm32_updated so synced state is still reached.
+  const t9 = createBootSyncTracker({ expectedEspVersion: '2.3.12-joby', expectedStm32Version: '0.1.8' });
+  const r9 = t9.feedBatch([
+    'I (1021) MAIN: Firmware version: project=Watcher-AIChat version=v2.3.12-joby idf=v6.0.2',
+    'WRSD/2 READY v1.0.0 mounted 1024 4096 fw=2.3.12-joby stm32=0.1.7 stm32_dirty=0 stm32_sync=running stm32_sync_pct=40 caps=stm32_staged_v1',
+    'I (13000) SYSTEM_UPDATE: state=5 progress=100 message=STM32 updated. Restarting...',
+  ]);
+  assert.equal(r9.snapshot.terminal, true);
+  assert.equal(r9.snapshot.status, 'synced');
+  assert.equal(r9.snapshot.stm32Version, null);
+
+  // Permanent reopen failure reports distinct reopen_failed status
+  const t10 = createBootSyncTracker({ expectedEspVersion: '2.3.12-joby', expectedStm32Version: '0.1.8' });
+  const r10 = t10.evaluate({ timedOut: true, reopenFailed: true, failureDetail: 'NetworkError: Failed to open serial port' });
+  assert.equal(r10.terminal, true);
+  assert.equal(r10.status, 'reopen_failed');
+  assert.match(r10.failureDetail, /Failed to open serial port/);
+});
+
+test('createJobyProxyHandler serves stale cached releases on upstream failure and avoids Content-Length mismatch on encoded assets', async () => {
+  let fakeNow = 1_000_000;
+  let releaseCall = 0;
+  let redirectBodyCancelled = false;
+  let headBodyCancelled = false;
+  const seenHeaders = [];
+
+  const mockFetch = async (url, opts = {}) => {
+    seenHeaders.push({ url, headers: opts.headers });
+    if (url.includes('/releases?per_page=100')) {
+      releaseCall += 1;
+      if (releaseCall === 1) {
+        return new Response(JSON.stringify([{ tag_name: 'joby-v2.3.12' }]), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (releaseCall === 2) {
+        return new Response('rate limited', { status: 403 });
+      }
+      throw new Error('network timeout');
+    }
+    if (url.startsWith('https://github.com/')) {
+      return {
+        status: 302,
+        ok: false,
+        headers: new Headers({ location: 'https://objects.githubusercontent.com/joby-test/SHA256SUMS.txt' }),
+        body: {
+          cancel: async () => {
+            redirectBodyCancelled = true;
+          },
+        },
+      };
+    }
+    return {
+      status: 200,
+      ok: true,
+      headers: new Headers({
+        'content-type': 'text/plain; charset=utf-8',
+        'content-encoding': 'gzip',
+        'content-length': '42',
+      }),
+      body: {
+        cancel: async () => {
+          headBodyCancelled = true;
+        },
+      },
+    };
+  };
+
+  const handler = createJobyProxyHandler({ fetchImpl: mockFetch, nowImpl: () => fakeNow });
+  const runReq = (method, url) =>
+    new Promise(resolve => {
+      const headers = {};
+      let body = '';
+      const res = {
+        statusCode: 200,
+        headersSent: false,
+        setHeader(k, v) {
+          headers[k.toLowerCase()] = v;
+        },
+        on() {},
+        end(chunk) {
+          if (chunk) body += String(chunk);
+          resolve({ statusCode: res.statusCode, headers, body });
+        },
+      };
+      handler({ method, url }, res, () => resolve({ nextCalled: true }));
+    });
+
+  // 1) Initial MISS caches releases
+  const first = await runReq('GET', '/api/joby-firmware/releases');
+  assert.equal(first.statusCode, 200);
+  assert.equal(first.headers['x-joby-cache'], 'MISS');
+
+  // 2) Expire TTL -> upstream 403 -> serves STALE cached body
+  fakeNow += 6 * 60 * 1000;
+  const second = await runReq('GET', '/api/joby-firmware/releases');
+  assert.equal(second.statusCode, 200);
+  assert.equal(second.headers['x-joby-cache'], 'STALE');
+  assert.equal(second.headers['cache-control'], 'no-cache');
+  assert.match(second.body, /joby-v2\.3\.12/);
+
+  // 3) Upstream throws -> still serves STALE cached body
+  const third = await runReq('GET', '/api/joby-firmware/releases');
+  assert.equal(third.statusCode, 200);
+  assert.equal(third.headers['x-joby-cache'], 'STALE');
+
+  // 4) Download HEAD request cancels redirect & upstream bodies, requests identity encoding,
+  //    and omits compressed Content-Length when Content-Encoding is present.
+  const dl = await runReq('HEAD', '/api/joby-firmware/download/joby-v2.3.12/SHA256SUMS.txt');
+  assert.equal(dl.statusCode, 200);
+  assert.equal(redirectBodyCancelled, true);
+  assert.equal(headBodyCancelled, true);
+  assert.equal(dl.headers['content-length'], undefined);
+  const assetReqs = seenHeaders.filter(entry => !entry.url.includes('/releases?per_page=100'));
+  assert.equal(assetReqs.length, 2);
+  for (const entry of assetReqs) {
+    assert.equal(entry.headers['Accept-Encoding'], 'identity');
+  }
 });
 
 test('decidePortConnectAction avoids auto-picking across multiple authorized robots and handleUsbDisconnectState clears busy state', () => {

@@ -159,6 +159,7 @@ proxy_cache_path /var/cache/nginx/joby_firmware levels=1:2 keys_zone=joby_fw:10m
 #    proxy_cache joby_fw;
 #    proxy_cache_key "$scheme$proxy_host$uri";
 #    proxy_cache_valid 200 5m;
+#    proxy_cache_use_stale error timeout updating http_403 http_429 http_500 http_502 http_503 http_504;
 # 3) 在两个 download 与 @joby_github_redirect 块补加：
 #    proxy_cache joby_fw;
 #    proxy_cache_key "$scheme$proxy_host$uri";

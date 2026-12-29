@@ -55,6 +55,14 @@ const SHA256_HEX_RE = /^[0-9a-f]{64}$/i;
 const textDecoder = new TextDecoder('utf-8');
 const textEncoder = new TextEncoder();
 
+// Strip ANSI CSI/OSC escape sequences (e.g. ESP-IDF CONFIG_LOG_COLORS=y)
+const ANSI_ESCAPE_RE = /\x1b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))/g;
+
+export function stripAnsiEscapeCodes(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(ANSI_ESCAPE_RE, '');
+}
+
 export class JobyFirmwareError extends Error {
   constructor(code, message) {
     super(message);
@@ -423,7 +431,8 @@ export function classifyDeviceEdition(appDesc) {
 
 // Evaluate descriptors collected across all app slots on a connected device.
 // Any confirmed non-JOBY slot triggers a hard block so a stale JOBY slot cannot mask an active non-JOBY app.
-export function classifyDeviceAcrossSlots(appDescs) {
+// If any slot read failed (incompleteRead), never auto-trust a single JOBY slot — downgrade to unknown so the user must confirm.
+export function classifyDeviceAcrossSlots(appDescs, { incompleteRead = false } = {}) {
   if (!Array.isArray(appDescs) || appDescs.length === 0) {
     return { edition: 'unknown', version: null, projectName: null };
   }
@@ -437,6 +446,9 @@ export function classifyDeviceAcrossSlots(appDescs) {
     if (classified.edition === 'joby' && !firstJoby) {
       firstJoby = classified;
     }
+  }
+  if (firstJoby && incompleteRead) {
+    return { edition: 'unknown', version: firstJoby.version, projectName: firstJoby.projectName };
   }
   return firstJoby ?? { edition: 'unknown', version: null, projectName: null };
 }
@@ -814,7 +826,7 @@ export function buildFlashPlan({ jobyPackage = null, stmotaBytes = null, factory
 
 export function parseWrsdReadyLine(line) {
   if (typeof line !== 'string') return null;
-  const trimmed = line.trim();
+  const trimmed = stripAnsiEscapeCodes(line).trim();
   const idx = trimmed.indexOf('WRSD/2 READY ');
   if (idx < 0) return null;
   const parts = trimmed.slice(idx).split(/\s+/);
@@ -872,7 +884,7 @@ export function parseWrsdReadyLine(line) {
 
 export function parseBootLogLine(line) {
   if (typeof line !== 'string') return null;
-  const trimmed = line.trim();
+  const trimmed = stripAnsiEscapeCodes(line).trim();
   if (!trimmed) return null;
 
   const wrsd = parseWrsdReadyLine(trimmed);
@@ -1011,6 +1023,8 @@ export function createBootSyncTracker({ expectedEspVersion = '', expectedStm32Ve
       if (state.stm32SyncState !== 'failed') {
         state.stm32SyncState = 'done';
         state.stm32SyncPercent = 100;
+        // Clear any pre-update STM32 version observed before/during sync so it cannot block synced state.
+        state.stm32Version = null;
         state.stm32Dirty = false;
         state.stm32ExplicitlyConfirmed = true;
       }
@@ -1052,13 +1066,18 @@ export function createBootSyncTracker({ expectedEspVersion = '', expectedStm32Ve
     return event;
   }
 
-  function evaluate({ timedOut = false } = {}) {
+  function evaluate({ timedOut = false, reopenFailed = false, failureDetail = null } = {}) {
     if (state.stm32SyncState === 'failed') {
       return makeSnapshot('stm32_failed', true, { failureDetail: state.failureDetail });
     }
     if (hasEspMismatch()) {
       return makeSnapshot('esp_version_mismatch', true, {
         failureDetail: `Expected ESP32 ${expectedEspVersion}, device reported ${state.espVersion}`,
+      });
+    }
+    if (reopenFailed) {
+      return makeSnapshot('reopen_failed', true, {
+        failureDetail: failureDetail || state.failureDetail,
       });
     }
     if (state.stm32SyncState === 'running') {

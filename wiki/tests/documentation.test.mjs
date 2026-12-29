@@ -535,6 +535,11 @@ test('JOBY Support web flasher page is bilingual, linked from Support and contri
   assert.match(flasher, /decidePortConnectAction/);
   assert.match(flasher, /forgetRejectedHimaxPorts/);
   assert.match(flasher, /pagehide/);
+  assert.match(flasher, /beforeunload/);
+  assert.match(flasher, /reopen_failed/);
+  assert.match(flasher, /esp32Confirmed/);
+  assert.match(flasher, /FLASH_READ_TIMEOUT/);
+  assert.match(flasher, /fetchWithTimeout/);
   assert.match(flasher, /serial\.getPorts/);
   assert.match(flasher, /\.forget\(/);
 

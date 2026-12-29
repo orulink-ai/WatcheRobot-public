@@ -94,6 +94,7 @@ let activeBootSyncReader: any = null;
 const rejectedHimaxPorts = new Set<any>();
 
 const connectionPhase = ref<ConnectionPhase>('idle');
+const connectRequesting = ref(false);
 const connectionHint = ref('');
 const connectionError = ref('');
 const detectedDevice = ref<DetectedDeviceState>({
@@ -170,6 +171,7 @@ async function forgetRejectedHimaxPorts(keepPort?: any) {
 
 const isBusy = computed(
   () =>
+    connectRequesting.value ||
     connectionPhase.value === 'connecting' ||
     connectionPhase.value === 'disconnecting' ||
     flashPhase.value === 'downloading' ||
@@ -195,6 +197,7 @@ const editionAllowedToFlash = computed(() => {
 
 const canStartFlash = computed(() => {
   if (!webSerialSupported.value || !isSecureContextOk.value) return false;
+  if (releaseLoading.value) return false;
   if (connectionPhase.value !== 'connected' || !detectedDevice.value.chip) return false;
   if (!editionAllowedToFlash.value) return false;
   if (isBusy.value) return false;
@@ -242,17 +245,50 @@ async function refreshAuthorizedPortCount() {
   }
 }
 
+// Timeout-bounded fetch compatible with all Web Serial browsers (Chrome/Edge 89+).
+async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = 15_000): Promise<Response> {
+  const controller = new AbortController();
+  const outerSignal = init.signal;
+  const onOuterAbort = () => controller.abort(outerSignal?.reason);
+  if (outerSignal) {
+    if (outerSignal.aborted) {
+      controller.abort(outerSignal.reason);
+    } else {
+      outerSignal.addEventListener('abort', onOuterAbort, { once: true });
+    }
+  }
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err: any) {
+    if (timedOut) {
+      throw new Error(t(`请求超时（超过 ${Math.round(timeoutMs / 1000)} 秒）`, `Request timed out after ${Math.round(timeoutMs / 1000)}s`));
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    outerSignal?.removeEventListener('abort', onOuterAbort);
+  }
+}
+
 async function loadReleases() {
   releaseLoading.value = true;
   releaseError.value = '';
+  const hadLoadedReleases = Boolean(jobyRelease.value && stm32Release.value);
   try {
     let payload: any = null;
     let viaProxy = false;
 
     try {
-      const resp = await fetch(`${proxyBase}/releases`, {
-        headers: { Accept: 'application/json' },
-      });
+      const resp = await fetchWithTimeout(
+        `${proxyBase}/releases`,
+        { headers: { Accept: 'application/json' } },
+        15_000,
+      );
       if (resp.ok) {
         const text = await resp.text();
         const parsed = JSON.parse(text);
@@ -266,9 +302,11 @@ async function loadReleases() {
     }
 
     if (!payload) {
-      const directResp = await fetch(JOBY_RELEASES_API_URL, {
-        headers: { Accept: 'application/vnd.github+json' },
-      });
+      const directResp = await fetchWithTimeout(
+        JOBY_RELEASES_API_URL,
+        { headers: { Accept: 'application/vnd.github+json' } },
+        15_000,
+      );
       if (!directResp.ok) {
         throw new Error(`HTTP ${directResp.status}`);
       }
@@ -299,7 +337,10 @@ async function loadReleases() {
       );
     }
   } catch (err: any) {
-    proxyAvailable.value = false;
+    // Do not clobber working proxy state when a manual refresh hits a transient network error.
+    if (!hadLoadedReleases) {
+      proxyAvailable.value = false;
+    }
     releaseError.value = t(
       `无法从 GitHub 读取最新固件列表（${err?.message || '网络异常'}），请检查网络后点「刷新版本」重试。`,
       `Failed to fetch latest GitHub releases (${err?.message || 'network error'}). Check your connection and click Refresh.`,
@@ -395,36 +436,56 @@ function handlePortLost(reasonMessage: string) {
 }
 
 // Inspect on-flash partition table and ALL app slots so a stale JOBY slot cannot mask an active non-JOBY slot.
+// Bounds each readFlash to 5s (esptool-js defaults to 100s) and downgrades to unknown if any slot read fails.
 async function inspectConnectedDeviceEdition(loader: any, transport: any) {
   if (!loader || !loader.IS_STUB || loader.secureDownloadMode) {
     return { edition: 'unknown' as DeviceEdition, version: null, projectName: null };
   }
 
+  const prevReadTimeout = loader.FLASH_READ_TIMEOUT;
+  loader.FLASH_READ_TIMEOUT = 5000;
+  let hadReadError = false;
   let slotOffsets: number[] = [];
-  try {
-    const ptBytes = await loader.readFlash(PARTITION_TABLE_OFFSET, PARTITION_TABLE_READ_SIZE);
-    await transport.drainInput(30, 150).catch(() => {});
-    slotOffsets = extractAppSlotOffsets(ptBytes).slice(0, 4);
-  } catch {
-    await transport.drainInput(30, 150).catch(() => {});
-  }
-  if (slotOffsets.length === 0) {
-    slotOffsets = [OTA_0_OFFSET, OTA_1_OFFSET];
-  }
-
   const foundDescs: any[] = [];
-  for (const offset of slotOffsets) {
+
+  try {
     try {
-      const chunk = await loader.readFlash(offset, ESP_APP_DESC_READ_SIZE);
+      const ptBytes = await loader.readFlash(PARTITION_TABLE_OFFSET, PARTITION_TABLE_READ_SIZE);
       await transport.drainInput(30, 150).catch(() => {});
-      const desc = parseEspAppDesc(chunk);
-      if (desc) foundDescs.push(desc);
+      slotOffsets = extractAppSlotOffsets(ptBytes).slice(0, 4);
     } catch {
+      hadReadError = true;
       await transport.drainInput(30, 150).catch(() => {});
     }
+    if (slotOffsets.length === 0) {
+      slotOffsets = [OTA_0_OFFSET, OTA_1_OFFSET];
+    }
+
+    for (const offset of slotOffsets) {
+      try {
+        const chunk = await loader.readFlash(offset, ESP_APP_DESC_READ_SIZE);
+        await transport.drainInput(30, 150).catch(() => {});
+        const desc = parseEspAppDesc(chunk);
+        if (desc) foundDescs.push(desc);
+      } catch {
+        hadReadError = true;
+        await transport.drainInput(30, 150).catch(() => {});
+      }
+    }
+  } finally {
+    loader.FLASH_READ_TIMEOUT = prevReadTimeout;
   }
 
-  return classifyDeviceAcrossSlots(foundDescs) as {
+  if (hadReadError) {
+    appendLog(
+      t(
+        '部分闪存槽位回读超时，已要求确认实体机型以确保安全。',
+        'One or more flash slots could not be read within timeout; explicit edition confirmation will be required.',
+      ),
+    );
+  }
+
+  return classifyDeviceAcrossSlots(foundDescs, { incompleteRead: hadReadError }) as {
     edition: DeviceEdition;
     version: string | null;
     projectName: string | null;
@@ -443,6 +504,7 @@ async function initializeEsp32OnPort(
   connectionHint.value = t('正在校验芯片与机型（ESP32-S3 / JOBY）…', 'Verifying ESP32-S3 & JOBY edition…');
 
   let transport: any = null;
+  let esp32Confirmed = false;
   try {
     const { ESPLoader, Transport } = await import('esptool-js');
     transport = new Transport(port, false);
@@ -470,6 +532,7 @@ async function initializeEsp32OnPort(
       await safeCloseTransport(transport);
       return 'not_esp32';
     }
+    esp32Confirmed = true;
 
     if (!loader.secureDownloadMode) {
       await loader.chip.getChipDescription(loader);
@@ -544,12 +607,24 @@ async function initializeEsp32OnPort(
     });
     return 'connected';
   } catch (err: any) {
+    if (esp32Confirmed) {
+      // Chip was already proven to be ESP32-S3: reboot it out of bootloader/stub before closing
+      // and NEVER blacklist it as Himax if runStub / changeBaud / readFlashId timed out.
+      await hardResetPort(port, transport).catch(() => {});
+    }
     await safeCloseTransport(transport);
     if (epoch !== connectionEpoch) return 'aborted';
     const rawMsg = String(err?.message || err || '');
     appendLog(`Port probe result: ${rawMsg}`);
     if (/failed to open|busy|already open|access denied|NetworkError/i.test(rawMsg)) {
       return 'busy';
+    }
+    if (esp32Confirmed) {
+      connectionError.value = t(
+        `已识别到 ESP32-S3，但加载烧录程序或切换速率（${baudrate.value} bps）失败（${rawMsg}）。可切换为 115200 兼容模式或重新插稳数据线后再重试。`,
+        `ESP32-S3 was detected, but stub/baud initialization (${baudrate.value} bps) failed (${rawMsg}). Switch to 115200 compatibility mode or reseat USB-C and retry.`,
+      );
+      return 'error';
     }
     if (/timed out|timeout|Failed to connect|No serial data|Invalid head of packet|Unexpected/i.test(rawMsg)) {
       return 'not_esp32';
@@ -560,102 +635,110 @@ async function initializeEsp32OnPort(
 }
 
 async function connectRobot(forcePicker = false) {
-  if (!webSerialSupported.value || !isSecureContextOk.value || isBusy.value) return;
+  if (!webSerialSupported.value || !isSecureContextOk.value || isBusy.value || connectRequesting.value) return;
+  connectRequesting.value = true;
   connectionError.value = '';
   flashPhase.value = 'idle';
   statusHeadline.value = '';
   statusDetail.value = '';
 
-  if (espTransport) {
-    await disconnectPort(true);
-  }
-
-  const epoch = ++connectionEpoch;
-
-  if (!hasRejectedHimax.value) {
-    try {
-      const allAuthorized: any[] = ((await (navigator as any).serial.getPorts()) || []).filter(isWatcheCh342Port);
-      const decision = decidePortConnectAction({
-        authorizedPorts: allAuthorized,
-        rejectedPorts: rejectedHimaxPorts,
-        forcePicker,
-      });
-      if (decision.action === 'auto_connect' && decision.port) {
-        appendLog(t('检测到唯一已授权串口，正在自动连接 ESP32-S3…', 'Found single authorized port; auto-connecting ESP32-S3…'));
-        const outcome = await initializeEsp32OnPort(decision.port, epoch);
-        if (outcome === 'connected' || outcome === 'aborted') return;
-        resetConnectionState();
-        if (outcome === 'busy') {
-          connectionError.value = t(
-            '串口被占用。请先完全关闭 Watcher Desktop 或其他串口调试工具后再重试。',
-            'Serial port is busy. Close Watcher Desktop or any serial monitor and try again.',
-          );
-          return;
-        }
-        if (outcome === 'not_esp32') {
-          // Immediately forget a stale previously-authorized Himax port before prompting again.
-          await forgetPortQuietly(decision.port);
-          await refreshAuthorizedPortCount();
-        }
-      } else if (decision.reason === 'multiple_ports') {
-        appendLog(
-          t(
-            `检测到 ${decision.eligibleCount} 个已授权串口，为避免刷错设备请从弹窗中手动选择目标机器人。`,
-            `Found ${decision.eligibleCount} authorized ports; please choose the target robot explicitly in the picker.`,
-          ),
-        );
-      }
-    } catch {
-      resetConnectionState();
-    }
-  }
-
-  let port: any;
   try {
-    port = await (navigator as any).serial.requestPort({ filters: [...WATCHE_SERIAL_FILTERS] });
-  } catch (err: any) {
-    if (err?.name === 'NotFoundError') {
-      // User cancelled picker: do not leave rejected Himax ports authorized.
-      await forgetRejectedHimaxPorts();
-      await refreshAuthorizedPortCount();
+    if (espTransport) {
+      await disconnectPort(true);
+    }
+
+    const epoch = ++connectionEpoch;
+
+    if (!hasRejectedHimax.value) {
+      try {
+        const allAuthorized: any[] = ((await (navigator as any).serial.getPorts()) || []).filter(isWatcheCh342Port);
+        const decision = decidePortConnectAction({
+          authorizedPorts: allAuthorized,
+          rejectedPorts: rejectedHimaxPorts,
+          forcePicker,
+        });
+        if (decision.action === 'auto_connect' && decision.port) {
+          appendLog(t('检测到唯一已授权串口，正在自动连接 ESP32-S3…', 'Found single authorized port; auto-connecting ESP32-S3…'));
+          const outcome = await initializeEsp32OnPort(decision.port, epoch);
+          if (outcome === 'connected' || outcome === 'aborted') return;
+          resetConnectionState();
+          if (outcome === 'busy') {
+            connectionError.value = t(
+              '串口被占用。请先完全关闭 Watcher Desktop 或其他串口调试工具后再重试。',
+              'Serial port is busy. Close Watcher Desktop or any serial monitor and try again.',
+            );
+            return;
+          }
+          if (outcome === 'error') {
+            return;
+          }
+          if (outcome === 'not_esp32') {
+            // Immediately forget a stale previously-authorized Himax port before prompting again.
+            await forgetPortQuietly(decision.port);
+            await refreshAuthorizedPortCount();
+          }
+        } else if (decision.reason === 'multiple_ports') {
+          appendLog(
+            t(
+              `检测到 ${decision.eligibleCount} 个已授权串口，为避免刷错设备请从弹窗中手动选择目标机器人。`,
+              `Found ${decision.eligibleCount} authorized ports; please choose the target robot explicitly in the picker.`,
+            ),
+          );
+        }
+      } catch {
+        resetConnectionState();
+      }
+    }
+
+    let port: any;
+    try {
+      port = await (navigator as any).serial.requestPort({ filters: [...WATCHE_SERIAL_FILTERS] });
+    } catch (err: any) {
+      if (err?.name === 'NotFoundError') {
+        // User cancelled picker: do not leave rejected Himax ports authorized.
+        await forgetRejectedHimaxPorts();
+        await refreshAuthorizedPortCount();
+        return;
+      }
+      connectionError.value = t(
+        `无法打开串口选择窗口：${err?.message || err}`,
+        `Unable to open the serial port picker: ${err?.message || err}`,
+      );
       return;
     }
-    connectionError.value = t(
-      `无法打开串口选择窗口：${err?.message || err}`,
-      `Unable to open the serial port picker: ${err?.message || err}`,
-    );
-    return;
-  }
 
-  if (rejectedHimaxPorts.has(port)) {
-    hasRejectedHimax.value = true;
-    connectionError.value = t(
-      '刚才点中的仍是 Himax 串口，已拦截。请再点上方按钮，在弹窗里改选另一个串口（优先 SERIAL-B / CH342 B，或未标记「已配对 / Paired」的那一项）。',
-      'That is still the Himax port. Click the button above again and choose the other port (SERIAL-B / CH342 B, or the entry not labeled Paired).',
-    );
-    return;
-  }
+    if (rejectedHimaxPorts.has(port)) {
+      hasRejectedHimax.value = true;
+      connectionError.value = t(
+        '刚才点中的仍是 Himax 串口，已拦截。请再点上方按钮，在弹窗里改选另一个串口（优先 SERIAL-B / CH342 B，或未标记「已配对 / Paired」的那一项）。',
+        'That is still the Himax port. Click the button above again and choose the other port (SERIAL-B / CH342 B, or the entry not labeled Paired).',
+      );
+      return;
+    }
 
-  const outcome = await initializeEsp32OnPort(port, epoch);
-  if (outcome === 'connected' || outcome === 'aborted') return;
+    const outcome = await initializeEsp32OnPort(port, epoch);
+    if (outcome === 'connected' || outcome === 'aborted') return;
 
-  resetConnectionState();
-  if (outcome === 'busy') {
-    connectionError.value = t(
-      '串口打开失败或被占用。请先完全关闭 Watcher Desktop 或其他串口调试工具后再重试。',
-      'Serial port could not be opened or is busy. Close Watcher Desktop or other serial monitors and try again.',
-    );
-  } else if (outcome === 'not_esp32') {
-    rejectedHimaxPorts.add(port);
-    hasRejectedHimax.value = true;
-    connectionError.value = t(
-      '检测到该端口不是 ESP32-S3（通常为 Himax 串口），已自动拦截。请点击上方「改选另一个串口」并选择另一项；连上 ESP32-S3 或取消选择时会自动清理本次误选的 Himax 授权。',
-      'That port is not ESP32-S3 (likely the Himax port) and was rejected automatically. Click "Pick the Other Port" above and select the other entry; the rejected Himax port is forgotten once ESP32-S3 connects or selection is cancelled.',
-    );
+    resetConnectionState();
+    if (outcome === 'busy') {
+      connectionError.value = t(
+        '串口打开失败或被占用。请先完全关闭 Watcher Desktop 或其他串口调试工具后再重试。',
+        'Serial port could not be opened or is busy. Close Watcher Desktop or other serial monitors and try again.',
+      );
+    } else if (outcome === 'not_esp32') {
+      rejectedHimaxPorts.add(port);
+      hasRejectedHimax.value = true;
+      connectionError.value = t(
+        '检测到该端口不是 ESP32-S3（通常为 Himax 串口），已自动拦截。请点击上方「改选另一个串口」并选择另一项；连上 ESP32-S3 或取消选择时会自动清理本次误选的 Himax 授权。',
+        'That port is not ESP32-S3 (likely the Himax port) and was rejected automatically. Click "Pick the Other Port" above and select the other entry; the rejected Himax port is forgotten once ESP32-S3 connects or selection is cancelled.',
+      );
+    }
+  } finally {
+    connectRequesting.value = false;
   }
 }
 
-async function disconnectPort(silent = false) {
+async function disconnectPort(silent = false, skipReset = false) {
   if (!espTransport && !serialPort) {
     resetConnectionState();
     return;
@@ -667,7 +750,7 @@ async function disconnectPort(silent = false) {
     connectionHint.value = t('正在重启设备并断开串口…', 'Resetting device and disconnecting…');
   }
   try {
-    if (transport?.device) {
+    if (!skipReset && transport?.device) {
       await hardResetPort(transport.device, transport).catch(() => {});
     }
   } finally {
@@ -687,38 +770,79 @@ async function downloadWithProgress(
   onProgress: (ratio: number) => void,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
-  const resp = await fetch(url, { signal });
-  if (!resp.ok) {
-    throw new Error(`HTTP ${resp.status}`);
-  }
-  const contentLength = Number(resp.headers.get('content-length') || expectedSize || 0);
-  if (!resp.body || typeof resp.body.getReader !== 'function') {
-    const buf = new Uint8Array(await resp.arrayBuffer());
-    onProgress(1);
-    return buf;
-  }
-  const reader = resp.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let received = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value) {
-      chunks.push(value);
-      received += value.byteLength;
-      if (contentLength > 0) {
-        onProgress(Math.min(1, received / contentLength));
-      }
+  const controller = new AbortController();
+  const onOuterAbort = () => controller.abort(signal?.reason);
+  if (signal) {
+    if (signal.aborted) {
+      controller.abort(signal.reason);
+    } else {
+      signal.addEventListener('abort', onOuterAbort, { once: true });
     }
   }
-  const out = new Uint8Array(received);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.byteLength;
+
+  let timedOutReason = '';
+  const headerTimer = setTimeout(() => {
+    timedOutReason = t('连接下载服务器超时（20 秒无响应）', 'Download server timed out (no response in 20s)');
+    controller.abort();
+  }, 20_000);
+
+  let reader: any = null;
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  const armIdleTimer = () => {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      timedOutReason = t('固件下载中断或长时间无数据（30 秒无进度）', 'Firmware download stalled (no data received for 30s)');
+      controller.abort();
+      reader?.cancel?.().catch(() => {});
+    }, 30_000);
+  };
+
+  try {
+    const resp = await fetch(url, { signal: controller.signal });
+    clearTimeout(headerTimer);
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status}`);
+    }
+    const contentLength = Number(resp.headers.get('content-length') || expectedSize || 0);
+    if (!resp.body || typeof resp.body.getReader !== 'function') {
+      armIdleTimer();
+      const buf = new Uint8Array(await resp.arrayBuffer());
+      onProgress(1);
+      return buf;
+    }
+    reader = resp.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let received = 0;
+    while (true) {
+      armIdleTimer();
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        chunks.push(value);
+        received += value.byteLength;
+        if (contentLength > 0) {
+          onProgress(Math.min(1, received / contentLength));
+        }
+      }
+    }
+    const out = new Uint8Array(received);
+    let offset = 0;
+    for (const chunk of chunks) {
+      out.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    onProgress(1);
+    return out;
+  } catch (err: any) {
+    if (timedOutReason) {
+      throw new Error(timedOutReason);
+    }
+    throw err;
+  } finally {
+    clearTimeout(headerTimer);
+    if (idleTimer) clearTimeout(idleTimer);
+    signal?.removeEventListener('abort', onOuterAbort);
   }
-  onProgress(1);
-  return out;
 }
 
 async function verifyAssetSha256(release: ReleaseEntry, bytes: Uint8Array, signal?: AbortSignal) {
@@ -730,7 +854,7 @@ async function verifyAssetSha256(release: ReleaseEntry, bytes: Uint8Array, signa
       ),
     );
   }
-  const resp = await fetch(release.sha256ProxyUrl, { signal });
+  const resp = await fetchWithTimeout(release.sha256ProxyUrl, { signal }, 15_000);
   if (!resp.ok) {
     throw new Error(
       t(
@@ -744,28 +868,77 @@ async function verifyAssetSha256(release: ReleaseEntry, bytes: Uint8Array, signa
   appendLog(t(`SHA-256 整包校验通过：${release.assetName}`, `SHA-256 verified: ${release.assetName}`));
 }
 
-// Opens port ONCE at 115200 baud while ESP32-S3 is still idle in RAM stub, executes ONE single
-// clean hard reset, and monitors boot + STM32 sync continuously without ever double-resetting.
+// Opens port ONCE at 115200 baud (with bounded settle + retry for Windows CH342 / macOS reopen races)
+// while ESP32-S3 is still idle in RAM stub, executes ONE single clean hard reset, and monitors boot +
+// STM32 sync continuously with dynamic deadline extension during active STM32 sync.
 async function waitForBootAndStm32Sync(
   port: any,
   epoch: number,
   { expectedEspVersion, expectedStm32Version }: { expectedEspVersion: string; expectedStm32Version: string },
 ) {
   const tracker = createBootSyncTracker({ expectedEspVersion, expectedStm32Version });
-  const deadlineMs = 35_000;
+  const initialDeadlineMs = 35_000;
+  const maxDeadlineMs = 75_000;
+  const activeSyncExtensionMs = 25_000;
 
   statusHeadline.value = t('闪存写入已校验，正在重启并等待底盘 STM32 同步…', 'Flash write verified; rebooting & verifying chassis STM32 sync…');
   statusDetail.value = t('请保持 USB 与底座连接，不要在同步确认前断电。', 'Keep USB and base connected—do not power off before sync is confirmed.');
   progressPercent.value = 86;
 
   let opened = false;
+  let resetSent = false;
   let reader: any = null;
 
   try {
-    await port.open({ baudRate: 115200 });
-    opened = true;
+    // Allow OS USB-serial driver (especially Windows CH342) to settle after closing the 460800 transport.
+    await sleep(120);
+    if (epoch !== connectionEpoch) {
+      return tracker.evaluate({ timedOut: true });
+    }
+
+    const retryDelays = [150, 250, 400, 600];
+    let lastOpenErr: any = null;
+    for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
+      if (epoch !== connectionEpoch) {
+        return tracker.evaluate({ timedOut: true });
+      }
+      try {
+        if (port?.readable || port?.writable) {
+          await port.close().catch(() => {});
+        }
+        await port.open({ baudRate: 115200 });
+        opened = true;
+        lastOpenErr = null;
+        break;
+      } catch (openErr: any) {
+        lastOpenErr = openErr;
+        const msg = String(openErr?.message || openErr || '');
+        appendLog(
+          t(
+            `切换 115200 串口重连失败（第 ${attempt + 1}/${retryDelays.length + 1} 次）：${msg}`,
+            `Reopen at 115200 failed (attempt ${attempt + 1}/${retryDelays.length + 1}): ${msg}`,
+          ),
+        );
+        if (attempt < retryDelays.length) {
+          await sleep(retryDelays[attempt]);
+        }
+      }
+    }
+
+    if (!opened) {
+      const detail = String(lastOpenErr?.message || lastOpenErr || 'Failed to reopen serial port at 115200');
+      return tracker.evaluate({ timedOut: true, reopenFailed: true, failureDetail: detail });
+    }
+
     // Perform the ONLY hard reset after writeFlash so NVS factory-reset or UART2 STM32 sync is never interrupted.
-    await hardResetPort(port);
+    try {
+      await hardResetPort(port);
+      resetSent = true;
+    } catch (resetErr: any) {
+      const detail = String(resetErr?.message || resetErr || 'Failed to toggle DTR/RTS reset lines');
+      appendLog(`Hard reset failed after reopen: ${detail}`);
+      return tracker.evaluate({ timedOut: true, reopenFailed: true, failureDetail: detail });
+    }
 
     if (epoch !== connectionEpoch || !port.readable) {
       return tracker.evaluate({ timedOut: true });
@@ -775,9 +948,18 @@ async function waitForBootAndStm32Sync(
     activeBootSyncReader = reader;
     const decoder = new TextDecoder();
     let buffer = '';
-    const deadlineTimer = setTimeout(() => {
-      reader?.cancel?.().catch(() => {});
-    }, deadlineMs);
+    const startMs = Date.now();
+    let deadlineTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleDeadline = (delayMs: number) => {
+      if (deadlineTimer) clearTimeout(deadlineTimer);
+      const remainingToCap = Math.max(1_000, startMs + maxDeadlineMs - Date.now());
+      const bounded = Math.min(delayMs, remainingToCap);
+      deadlineTimer = setTimeout(() => {
+        reader?.cancel?.().catch(() => {});
+      }, bounded);
+    };
+    scheduleDeadline(initialDeadlineMs);
 
     try {
       while (epoch === connectionEpoch) {
@@ -803,15 +985,19 @@ async function waitForBootAndStm32Sync(
           } else if (event.type === 'screen_ready') {
             progressPercent.value = Math.max(progressPercent.value, 90);
           } else if (event.type === 'stm32_sync_started') {
+            scheduleDeadline(activeSyncExtensionMs);
             progressPercent.value = Math.max(progressPercent.value, 92);
             statusHeadline.value = t('正在自动同步底盘 STM32 固件，请勿断电…', 'Auto-syncing chassis STM32 firmware—do not power off…');
             appendLog(t('ESP32 已开始通过底座触点同步底盘 STM32…', 'ESP32 started offline UART2 STM32 sync…'));
           } else if (event.type === 'stm32_sync_progress') {
+            scheduleDeadline(activeSyncExtensionMs);
             progressPercent.value = Math.min(98, 91 + Math.round((7 * event.percent) / 100));
             statusHeadline.value = t(
               `正在同步底盘 STM32：${event.percent}%（请勿断电）`,
               `Syncing chassis STM32: ${event.percent}% (do not power off)`,
             );
+          } else if (event.type === 'wrsd_ready' && event.info?.stm32SyncState === 'running') {
+            scheduleDeadline(activeSyncExtensionMs);
           } else if (event.type === 'stm32_already_clean') {
             appendLog(t(`设备确认底盘 STM32 已是干净目标版 ${event.stm32Version}。`, `Device confirmed STM32 already clean at ${event.stm32Version}.`));
           } else if (event.type === 'stm32_updated') {
@@ -838,12 +1024,14 @@ async function waitForBootAndStm32Sync(
         if (snapshot.terminal) return snapshot;
       }
     } finally {
-      clearTimeout(deadlineTimer);
+      if (deadlineTimer) clearTimeout(deadlineTimer);
     }
 
     return tracker.evaluate({ timedOut: true });
-  } catch {
-    return tracker.evaluate({ timedOut: true });
+  } catch (err: any) {
+    const detail = String(err?.message || err || 'Unknown serial read error');
+    appendLog(`Boot sync monitor interrupted: ${detail}`);
+    return tracker.evaluate({ timedOut: true, reopenFailed: !resetSent, failureDetail: detail });
   } finally {
     if (activeBootSyncReader === reader) {
       activeBootSyncReader = null;
@@ -890,6 +1078,7 @@ async function startFlashing() {
       );
 
   if (typeof window !== 'undefined' && !window.confirm(confirmText)) return;
+  if (!canStartFlash.value || !espLoader || !espTransport || !serialPort) return;
 
   const epoch = connectionEpoch;
   const loader = espLoader;
@@ -897,6 +1086,7 @@ async function startFlashing() {
   const port = serialPort;
   const abortController = new AbortController();
   activeFlashAbortController = abortController;
+  let writeFlashStarted = false;
 
   connectionError.value = '';
   progressPercent.value = 1;
@@ -981,6 +1171,7 @@ async function startFlashing() {
       ),
     );
 
+    writeFlashStarted = true;
     await loader.writeFlash({
       fileArray: plan.fileArray,
       flashMode: plan.flashMode as any,
@@ -1072,6 +1263,17 @@ async function startFlashing() {
         '等待窗口已超时但底盘同步尚未结束，请继续保持机器人放在底座上且不要断电，等待机器人屏幕提示同步完成。',
         'Monitoring timed out while STM32 sync was still running. Keep the robot seated on its base with power connected until the screen finishes.',
       );
+    } else if (syncResult.status === 'reopen_failed') {
+      progressPercent.value = 88;
+      flashPhase.value = 'warning';
+      statusHeadline.value = t(
+        '闪存写入与 MD5 校验已通过，但未能自动重连串口触发重启',
+        'Flash write & MD5 verified, but could not reopen serial port to reboot',
+      );
+      statusDetail.value = t(
+        '设备仍停留在下载模式（屏幕暂未点亮）。请直接拔下并重新插上 USB-C 数据线，保持机器人稳妥放在底座上，开机后约 10 秒内会自动完成底盘 STM32 同步。',
+        'The robot is still in bootloader mode (screen off). Unplug and replug the USB-C cable while seated on the base; chassis STM32 sync will run automatically within ~10 seconds after boot.',
+      );
     } else if (syncResult.status === 'esp_booted_stm32_unconfirmed') {
       progressPercent.value = 92;
       flashPhase.value = 'warning';
@@ -1091,6 +1293,10 @@ async function startFlashing() {
     }
   } catch (err: any) {
     if (epoch !== connectionEpoch) return;
+    if (!writeFlashStarted) {
+      // Failed before touching flash (e.g. download/SHA-256/unzip error): reboot robot out of RAM stub cleanly.
+      await hardResetPort(port, transport).catch(() => {});
+    }
     await safeCloseTransport(transport);
     resetConnectionState();
     flashPhase.value = 'error';
@@ -1136,6 +1342,13 @@ function onPageHide() {
   rejectedHimaxPorts.clear();
 }
 
+function onBeforeUnload(event: BeforeUnloadEvent) {
+  if (flashPhase.value === 'flashing' || flashPhase.value === 'syncing') {
+    event.preventDefault();
+    event.returnValue = '';
+  }
+}
+
 onMounted(() => {
   mounted.value = true;
   if (typeof window !== 'undefined') {
@@ -1143,15 +1356,18 @@ onMounted(() => {
     webSerialSupported.value = typeof navigator !== 'undefined' && 'serial' in navigator;
     (navigator as any).serial?.addEventListener?.('disconnect', onSerialDisconnect);
     window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('beforeunload', onBeforeUnload);
     void refreshAuthorizedPortCount();
   }
   void loadReleases();
 });
 
 onBeforeUnmount(() => {
+  const skipReset = flashPhase.value === 'flashing';
   connectionEpoch += 1;
   if (typeof window !== 'undefined') {
     window.removeEventListener('pagehide', onPageHide);
+    window.removeEventListener('beforeunload', onBeforeUnload);
   }
   if (typeof navigator !== 'undefined') {
     (navigator as any).serial?.removeEventListener?.('disconnect', onSerialDisconnect);
@@ -1166,7 +1382,7 @@ onBeforeUnmount(() => {
   }
   onPageHide();
   if (espTransport) {
-    void disconnectPort(true);
+    void disconnectPort(true, skipReset);
   }
 });
 </script>
