@@ -78,7 +78,7 @@ Linux systemd 直接调用 Python 核心，无需安装 Node.js 构建环境。
 
 ## JOBY 在线烧录同源代理（Nginx 可选配置）
 
-`/products/watcherobot/joby-support` 网页烧录工具会通过同源路径 `/api/joby-firmware/...` 从 GitHub 公开仓库读取最新海外版 JOBY 与底盘 STM32 固件。本地 `npm run docs:dev` 已自带同源开发代理；线上 AWS 静态站点若需启用「网页内一键直下并烧录」（跳过浏览器跨域限制与 GitHub 匿名限流），可在 `wiki.orulink.ai` 的 Nginx `server` 块内加入以下只读白名单代理配置（未配置时页面会自动降级为引导下载官方包后本地拖入烧录）：
+`/products/watcherobot/joby-support` 网页烧录工具会通过同源路径 `/api/joby-firmware/...` 从 GitHub 公开仓库读取最新海外版 JOBY 与底盘 STM32 固件。本地 `npm run docs:dev` 已自带同源开发代理；线上 AWS 静态站点启用「网页内一键直下并烧录」（跳过浏览器跨域限制与 GitHub 匿名限流）时，在 `wiki.orulink.ai` 的 Nginx `server` 块内加入以下只读白名单代理配置：
 
 ```nginx
 # http 块内定义缓存区（可选但强烈建议，5 分钟缓存发布列表 + 1 小时缓存固件包）：

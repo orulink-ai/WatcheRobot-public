@@ -16,12 +16,13 @@ This page provides a browser-based USB firmware updater specifically for the **O
 
 <JobyFlasher english />
 
-## Choosing the right USB serial port {#ports}
+## USB serial port detection {#ports}
 
-The robot head uses a dual-channel USB-UART bridge (CH342), so your computer typically lists two serial ports when plugged in:
+The robot head shares a single dual-channel USB-UART bridge chip (CH342) between ESP32-S3 and the Himax camera coprocessor. Browser Web Serial security rules cannot hide one sub-interface of the same USB chip before you grant permission, so Chrome initially displays two **`USB Dual_Serial`** entries (or `SERIAL-A` / `SERIAL-B` depending on your driver):
 
-- **Windows**: Choose the port labeled **`SERIAL-B`** (connected to ESP32-S3). `SERIAL-A` belongs to the camera coprocessor; if selected by mistake, this page detects the mismatch and asks you to pick the other port.
-- **macOS**: Two `USB Dual_Serial` ports appear—select the **higher-numbered** one. Picking the wrong port will not harm your device; simply disconnect and choose the other port if chip detection fails.
+- **If `SERIAL-A` / `SERIAL-B` are shown**: pick **`SERIAL-B`** (ESP32-S3).
+- **If both are labeled `USB Dual_Serial`**: pick either one. If it turns out to be Himax, this page rejects it automatically within ~3 seconds without writing anything; click the button again and choose the other entry (the one not labeled **Paired**).
+- **Automatic ESP32-S3 lock-in**: as soon as ESP32-S3 connects, this page automatically forgets any rejected Himax port so future visits auto-connect straight to ESP32-S3 without reopening the chooser.
 
 ## Chassis STM32 sync notes {#stm32}
 

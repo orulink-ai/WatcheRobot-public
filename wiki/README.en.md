@@ -45,4 +45,4 @@ Release directories remain available for rollback. Stop the timer, atomically re
 
 ## JOBY Web Flasher same-origin proxy (optional Nginx config)
 
-The `/en/products/watcherobot/joby-support` web flasher requests `/api/joby-firmware/...` to fetch Global JOBY and chassis STM32 releases from GitHub without browser CORS blocks. Local `npm run docs:dev` includes a matching dev middleware automatically; on AWS Nginx, add the read-only allowlisted proxy snippet documented in [README.md](README.md) to enable one-click online flashing (without it, the page gracefully falls back to direct GitHub downloads plus local drag-and-drop flashing).
+The `/en/products/watcherobot/joby-support` web flasher requests `/api/joby-firmware/...` to fetch Global JOBY and chassis STM32 releases from GitHub without browser CORS blocks. Local `npm run docs:dev` includes a matching dev middleware automatically; on AWS Nginx, add the read-only allowlisted proxy snippet documented in [README.md](README.md) to enable one-click online flashing.

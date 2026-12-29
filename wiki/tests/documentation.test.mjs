@@ -518,6 +518,10 @@ test('JOBY Support web flasher page is bilingual, linked from Support and contri
     const community = await read(`wiki/guides/${prefix}products/watcherobot/community.md`);
     assert.match(community, /joby-support\.md/, `${prefix}community.md should link to joby-support.md`);
   }
+  const flasher = await read('wiki/.vitepress/theme/JobyFlasher.vue');
+  assert.doesNotMatch(flasher, /本地固件包|Local Files|type="file"/);
+  assert.match(flasher, /serial\.getPorts/);
+  assert.match(flasher, /\.forget\(/);
 });
 
 test('generated pages keep internal page and asset links resolvable in both languages', async () => {
