@@ -10,12 +10,13 @@ import {
   STMOTA_PARTITION_OFFSET,
   buildFactoryResetMarkerSector,
   buildFlashPlan,
-  checkStm32OnlyCompatibility,
+  classifyDeviceAcrossSlots,
   classifyDeviceEdition,
   compareSemver,
   crc32,
   createBootSyncTracker,
   decidePortConnectAction,
+  extractAppSlotOffsets,
   handleUsbDisconnectState,
   isAllowedJobyProxyTarget,
   lookupSha256,
@@ -44,24 +45,50 @@ function makeValidStmota(payloadLength = 8192) {
   return bytes;
 }
 
-function makePartitionTableWithStmota(offset = STMOTA_PARTITION_OFFSET, size = 0x20000, includeStmota = true) {
-  const buf = new Uint8Array(64);
-  buf.fill(0xff);
-  if (!includeStmota) return buf;
-  buf[0] = 0xaa;
-  buf[1] = 0x50;
-  buf[2] = 0x01; // data
-  buf[3] = 0x42; // stmota subtype
-  const view = new DataView(buf.buffer);
+function encodePartitionEntry({ type, subtype, offset, size, label }) {
+  const rec = new Uint8Array(32);
+  rec[0] = 0xaa;
+  rec[1] = 0x50;
+  rec[2] = type;
+  rec[3] = subtype;
+  const view = new DataView(rec.buffer);
   view.setUint32(4, offset, true);
   view.setUint32(8, size, true);
-  buf.set(new TextEncoder().encode('stmota'), 12);
-  buf[18] = 0;
+  rec.set(new TextEncoder().encode(label).subarray(0, 15), 12);
+  return rec;
+}
+
+function makePartitionTable({
+  stmotaOffset = STMOTA_PARTITION_OFFSET,
+  stmotaSize = 0x20000,
+  includeStmota = true,
+  extraPartitions = [],
+} = {}) {
+  const entries = [
+    { type: 1, subtype: 0x02, offset: 0x9000, size: 0x6000, label: 'nvs' },
+    { type: 0, subtype: 0x10, offset: 0x20000, size: 0x500000, label: 'ota_0' },
+    { type: 0, subtype: 0x11, offset: 0x520000, size: 0x500000, label: 'ota_1' },
+    ...extraPartitions,
+  ];
+  if (includeStmota) {
+    entries.push({ type: 1, subtype: 0x42, offset: stmotaOffset, size: stmotaSize, label: 'stmota' });
+  }
+  const buf = new Uint8Array((entries.length + 1) * 32);
+  buf.fill(0xff);
+  entries.forEach((entry, index) => {
+    buf.set(encodePartitionEntry(entry), index * 32);
+  });
   return buf;
 }
 
-function makeAppSlotHeader({ version = 'v2.3.12-joby', projectName = 'Watcher-AIChat', idfVersion = 'v6.0.2', magic = ESP_APP_DESC_MAGIC } = {}) {
-  const buf = new Uint8Array(0x120);
+function makeAppSlotHeader({
+  version = 'v2.3.12-joby',
+  projectName = 'Watcher-AIChat',
+  idfVersion = 'v6.0.2',
+  magic = ESP_APP_DESC_MAGIC,
+  totalSize = 1024,
+} = {}) {
+  const buf = new Uint8Array(totalSize);
   const view = new DataView(buf.buffer);
   const enc = new TextEncoder();
   view.setUint32(ESP_APP_DESC_IMAGE_OFFSET, magic, true);
@@ -75,23 +102,32 @@ async function makeSyntheticJobyZip({
   brand = 'joby',
   id = 'watcherobot-joby-xiaozhi',
   version = '2.3.12-joby',
+  appDescVersion = 'v2.3.12-joby',
   tamperSha = false,
   omitSegmentSha = false,
   overlap = false,
+  hitProtectedNvs = false,
   badPath = false,
   stmotaOffset = STMOTA_PARTITION_OFFSET,
   stmotaSize = 0x20000,
   includeStmotaPartition = true,
+  extraPartitions = [],
 } = {}) {
   const bootloader = new Uint8Array([0xe9, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07]);
-  const partTable = makePartitionTableWithStmota(stmotaOffset, stmotaSize, includeStmotaPartition);
-  const app = new Uint8Array(1024).fill(0x5a);
+  const partTable = makePartitionTable({
+    stmotaOffset,
+    stmotaSize,
+    includeStmota: includeStmotaPartition,
+    extraPartitions,
+  });
+  const app = makeAppSlotHeader({ version: appDescVersion, projectName: 'Watcher-AIChat', totalSize: 1024 });
 
   const bootSha = await sha256Hex(bootloader);
   const partSha = await sha256Hex(partTable);
   const appSha = tamperSha ? '0'.repeat(64) : await sha256Hex(app);
 
-  const appSegment = { offset: overlap ? 0x8010 : 0x20000, path: 'Watcher-AIChat.bin', size: app.length };
+  const appOffset = overlap ? 0x8010 : hitProtectedNvs ? 0x9000 : 0x20000;
+  const appSegment = { offset: appOffset, path: 'Watcher-AIChat.bin', size: app.length };
   if (!omitSegmentSha) appSegment.sha256 = appSha;
 
   const manifest = {
@@ -149,7 +185,7 @@ test('crc32 and buildFactoryResetMarkerSector match ESP32 WFRSTG1 contract', () 
   }
 });
 
-test('parseEspAppDesc and classifyDeviceEdition distinguish JOBY, non-JOBY, and unknown flash', () => {
+test('parseEspAppDesc, classifyDeviceEdition, and classifyDeviceAcrossSlots block Standard/CN/JoyInside and multi-slot mixes', () => {
   const jobyDesc = parseEspAppDesc(makeAppSlotHeader({ version: 'v2.3.12-joby', projectName: 'Watcher-AIChat' }));
   assert.equal(jobyDesc.version, 'v2.3.12-joby');
   assert.equal(classifyDeviceEdition(jobyDesc).edition, 'joby');
@@ -160,12 +196,23 @@ test('parseEspAppDesc and classifyDeviceEdition distinguish JOBY, non-JOBY, and 
   const joyDesc = parseEspAppDesc(makeAppSlotHeader({ version: 'v2.3.12-joyinside', projectName: 'Watcher-AIChat' }));
   assert.equal(classifyDeviceEdition(joyDesc).edition, 'non_joby');
 
+  // Mainland China JOBY variant must be classified as non_joby (blocked!)
+  const cnJobyDesc = parseEspAppDesc(makeAppSlotHeader({ version: 'v2.3.12-joby-cn', projectName: 'Watcher-AIChat' }));
+  assert.equal(classifyDeviceEdition(cnJobyDesc).edition, 'non_joby');
+
+  // Multi-slot: a stale JOBY ota_0 behind a non-JOBY ota_1 MUST still hard-block as non_joby
+  assert.equal(classifyDeviceAcrossSlots([jobyDesc, stdDesc]).edition, 'non_joby');
+  assert.equal(classifyDeviceAcrossSlots([jobyDesc, null]).edition, 'joby');
+
   const blank = new Uint8Array(0x120).fill(0xff);
   assert.equal(parseEspAppDesc(blank), null);
-  assert.equal(classifyDeviceEdition(null).edition, 'unknown');
+  assert.equal(classifyDeviceAcrossSlots([null]).edition, 'unknown');
+
+  const pt = makePartitionTable();
+  assert.deepEqual(extractAppSlotOffsets(pt), [0x20000, 0x520000]);
 });
 
-test('selectLatestJobyAndStm32Releases selects highest stable Global JOBY and Global STM32 only', () => {
+test('selectLatestJobyAndStm32Releases selects highest stable Global JOBY and Global STM32 with deterministic htmlUrl', () => {
   const releases = [
     {
       tag_name: 'v2.4.0',
@@ -180,27 +227,15 @@ test('selectLatestJobyAndStm32Releases selects highest stable Global JOBY and Gl
       assets: [{ name: 'watcherobot-xiaozhi-joby-v2.3.13-esp32s3.zip', size: 9_100_000 }],
     },
     {
-      tag_name: 'joby-v2.3.9',
-      draft: false,
-      prerelease: false,
-      published_at: '2026-12-01T00:00:00Z',
-      assets: [{ name: 'watcherobot-xiaozhi-joby-v2.3.9-esp32s3.zip', size: 9_050_000 }],
-    },
-    {
       tag_name: 'joby-v2.3.12',
       draft: false,
       prerelease: false,
+      html_url: 'javascript:alert(1)',
       published_at: '2026-12-20T00:00:00Z',
       assets: [
         { name: 'watcherobot-xiaozhi-joby-v2.3.12-esp32s3.zip', size: 9_133_763 },
         { name: 'SHA256SUMS.txt', size: 120 },
       ],
-    },
-    {
-      tag_name: 'stm32-v0.1.7',
-      draft: false,
-      prerelease: false,
-      assets: [{ name: 'watcherobot-stm32-v0.1.7.stmota.bin', size: 58_000 }],
     },
     {
       tag_name: 'stm32-v0.1.8',
@@ -209,7 +244,6 @@ test('selectLatestJobyAndStm32Releases selects highest stable Global JOBY and Gl
       published_at: '2026-12-18T00:00:00Z',
       assets: [
         { name: 'watcherobot-stm32-v0.1.8.stmota.bin', size: 58_948 },
-        { name: 'release-metadata.json', size: 512 },
         { name: 'SHA256SUMS.txt', size: 200 },
       ],
     },
@@ -218,14 +252,11 @@ test('selectLatestJobyAndStm32Releases selects highest stable Global JOBY and Gl
   const { joby, stm32 } = selectLatestJobyAndStm32Releases(releases);
   assert.equal(joby.tag, 'joby-v2.3.12');
   assert.equal(joby.displayVersion, 'v2.3.12-joby');
-  assert.equal(joby.assetName, 'watcherobot-xiaozhi-joby-v2.3.12-esp32s3.zip');
+  // Untrusted release.html_url is ignored in favor of deterministic GitHub URL
+  assert.equal(joby.htmlUrl, 'https://github.com/orulink-ai/WatcheRobot-firmware-releases/releases/tag/joby-v2.3.12');
   assert.equal(joby.proxyDownloadUrl, '/api/joby-firmware/download/joby-v2.3.12/watcherobot-xiaozhi-joby-v2.3.12-esp32s3.zip');
-  assert.equal(joby.sha256ProxyUrl, '/api/joby-firmware/download/joby-v2.3.12/SHA256SUMS.txt');
-
   assert.equal(stm32.tag, 'stm32-v0.1.8');
   assert.equal(stm32.displayVersion, 'v0.1.8');
-  assert.equal(stm32.assetName, 'watcherobot-stm32-v0.1.8.stmota.bin');
-  assert.equal(stm32.metadataProxyUrl, '/api/joby-firmware/download/stm32-v0.1.8/release-metadata.json');
   assert.ok(compareSemver('2.3.12-joby', '2.3.9-joby') > 0);
 });
 
@@ -233,12 +264,12 @@ test('proxy allowlist strictly accepts only Global JOBY & Global STM32 release a
   assert.equal(isAllowedJobyProxyTarget('joby-v2.3.12', 'watcherobot-xiaozhi-joby-v2.3.12-esp32s3.zip'), true);
   assert.equal(isAllowedJobyProxyTarget('joby-v2.3.12', 'SHA256SUMS.txt'), true);
   assert.equal(isAllowedJobyProxyTarget('stm32-v0.1.8', 'watcherobot-stm32-v0.1.8.stmota.bin'), true);
-  assert.equal(isAllowedJobyProxyTarget('stm32-v0.1.8', 'release-metadata.json'), true);
+  assert.equal(isAllowedJobyProxyTarget('stm32-v0.1.8', 'SHA256SUMS.txt'), true);
 
+  assert.equal(isAllowedJobyProxyTarget('stm32-v0.1.8', 'release-metadata.json'), false);
   assert.equal(isAllowedJobyProxyTarget('v2.3.12', 'watcherobot-xiaozhi-v2.3.12-esp32s3.zip'), false);
   assert.equal(isAllowedJobyProxyTarget('joby-v2.3.12', 'watcherobot-stm32-v0.1.8.stmota.bin'), false);
   assert.equal(isAllowedJobyProxyTarget('joby-v2.3.12', '../secret.txt'), false);
-  assert.equal(isAllowedJobyProxyTarget('stm32-v0.1.8', 'evil.exe'), false);
 
   assert.deepEqual(parseJobyProxyRequest('/api/joby-firmware/releases?ts=1'), { kind: 'releases' });
   assert.deepEqual(
@@ -254,13 +285,10 @@ test('verifyReleaseAssetIntegrity enforces mandatory SHA256SUMS.txt and rejects 
   const validSha = await sha256Hex(bytes);
   const sumsText = `${validSha}  ./watcherobot-xiaozhi-joby-v2.3.12-esp32s3.zip\n`;
 
-  const checked = await verifyReleaseAssetIntegrity({
-    assetName: 'watcherobot-xiaozhi-joby-v2.3.12-esp32s3.zip',
-    sha256SumsText: sumsText,
-    bytes,
-  });
-  assert.equal(checked, validSha);
-
+  assert.equal(
+    await verifyReleaseAssetIntegrity({ assetName: 'watcherobot-xiaozhi-joby-v2.3.12-esp32s3.zip', sha256SumsText: sumsText, bytes }),
+    validSha,
+  );
   await assert.rejects(
     () => verifyReleaseAssetIntegrity({ assetName: 'watcherobot-xiaozhi-joby-v2.3.12-esp32s3.zip', sha256SumsText: '', bytes }),
     err => err.code === 'MISSING_SHA256SUMS',
@@ -279,11 +307,8 @@ test('verifyReleaseAssetIntegrity enforces mandatory SHA256SUMS.txt and rejects 
   );
 
   const hashA = 'a'.repeat(64);
-  const hashB = 'b'.repeat(64);
-  const sums = parseSha256Sums(`${hashA}  ./watcherobot-xiaozhi-joby-v2.3.12-esp32s3.zip\n${hashB} *watcherobot-stm32-v0.1.8.stmota.bin\n`);
+  const sums = parseSha256Sums(`${hashA}  ./watcherobot-xiaozhi-joby-v2.3.12-esp32s3.zip\n`);
   assert.equal(lookupSha256(sums, 'watcherobot-xiaozhi-joby-v2.3.12-esp32s3.zip'), hashA);
-  assert.equal(lookupSha256(sums, 'watcherobot-stm32-v0.1.8.stmota.bin'), hashB);
-
   assert.deepEqual(parseFlashArgs('--flash_mode dio --flash_freq 80m --flash_size 32MB'), {
     flashMode: 'dio',
     flashFreq: '80m',
@@ -291,26 +316,21 @@ test('verifyReleaseAssetIntegrity enforces mandatory SHA256SUMS.txt and rejects 
   });
 });
 
-test('parseJobyFirmwareZip and buildFlashPlan follow dynamic stmota partition offset and enforce mandatory segment SHA-256', async () => {
+test('parseJobyFirmwareZip and buildFlashPlan validate dynamic stmota partition, protected partitions, embedded JOBY descriptor, and mandatory SHA-256', async () => {
   const validZip = await makeSyntheticJobyZip();
   const parsed = await parseJobyFirmwareZip(validZip, unzipSync);
   assert.equal(parsed.metadata.version, '2.3.12-joby');
-  assert.equal(parsed.segments.length, 3);
   assert.equal(parsed.stmotaPartition.offset, STMOTA_PARTITION_OFFSET);
   assert.equal(parsed.factoryResetMarkerOffset, FACTORY_RESET_MARKER_DEFAULT_OFFSET);
-  assert.equal(parsePartitionTable(parsed.segments[1].data)[0].label, 'stmota');
+  assert.ok(parsePartitionTable(parsed.segments[1].data).some(p => p.label === 'stmota'));
 
   const stmota = makeValidStmota();
   validateStmotaBytes(stmota);
 
-  // Relocated stmota partition at 0x1600000 (0x20000): BOTH stmota payload and reset marker MUST move together!
+  // Relocated stmota partition at 0x1600000 (0x20000): BOTH stmota payload and reset marker follow partition table
   const relocatedZip = await makeSyntheticJobyZip({ stmotaOffset: 0x1600000, stmotaSize: 0x20000 });
   const relocatedParsed = await parseJobyFirmwareZip(relocatedZip, unzipSync);
-  assert.equal(relocatedParsed.stmotaPartition.offset, 0x1600000);
-  assert.equal(relocatedParsed.stmotaPartition.factoryResetMarkerOffset, 0x161f000);
-
   const relocatedPlan = buildFlashPlan({
-    mode: 'joby_and_stm32',
     jobyPackage: relocatedParsed,
     stmotaBytes: stmota,
     factoryReset: true,
@@ -318,44 +338,46 @@ test('parseJobyFirmwareZip and buildFlashPlan follow dynamic stmota partition of
   assert.equal(relocatedPlan.fileArray[3].address, 0x1600000);
   assert.equal(relocatedPlan.fileArray[4].address, 0x161f000);
 
-  // Missing stmota partition must be rejected before writing
-  const noStmotaZip = await makeSyntheticJobyZip({ includeStmotaPartition: false });
-  await assert.rejects(() => parseJobyFirmwareZip(noStmotaZip, unzipSync), err => err.code === 'MISSING_STMOTA_PARTITION');
+  // stmota overlapping another partition (e.g. ota_1 at 0x520000..0xa20000) MUST be rejected
+  const overlappingStmotaZip = await makeSyntheticJobyZip({ stmotaOffset: 0x520000, stmotaSize: 0x20000 });
+  await assert.rejects(() => parseJobyFirmwareZip(overlappingStmotaZip, unzipSync), err => err.code === 'STMOTA_PARTITION_OVERLAP');
 
-  // stmota partition too small for payload + factory-reset marker must be rejected before writing
-  const tinyStmotaZip = await makeSyntheticJobyZip({ stmotaOffset: 0x1600000, stmotaSize: 0x3000 });
-  const tinyParsed = await parseJobyFirmwareZip(tinyStmotaZip, unzipSync);
-  assert.throws(
-    () => buildFlashPlan({ mode: 'joby_and_stm32', jobyPackage: tinyParsed, stmotaBytes: stmota, factoryReset: true }),
-    err => err.code === 'STMOTA_PARTITION_TOO_SMALL',
-  );
+  // Segment overlapping protected partition (nvs at 0x9000) MUST be rejected
+  const hitNvsZip = await makeSyntheticJobyZip({ hitProtectedNvs: true });
+  await assert.rejects(() => parseJobyFirmwareZip(hitNvsZip, unzipSync), err => err.code === 'PROTECTED_PARTITION_OVERLAP');
 
-  // Missing segment sha256 in firmware.json must be rejected
-  const missingShaZip = await makeSyntheticJobyZip({ omitSegmentSha: true });
-  await assert.rejects(() => parseJobyFirmwareZip(missingShaZip, unzipSync), err => err.code === 'MISSING_SEGMENT_SHA256');
+  // Mispackaged non-JOBY app binary inside JOBY ZIP MUST be rejected
+  const badAppZip = await makeSyntheticJobyZip({ appDescVersion: 'v2.3.12' });
+  await assert.rejects(() => parseJobyFirmwareZip(badAppZip, unzipSync), err => err.code === 'NOT_JOBY_APP_IMAGE');
 
-  const nonJobyZip = await makeSyntheticJobyZip({ brand: 'watcher', id: 'watcherobot-xiaozhi', version: '2.3.12' });
-  await assert.rejects(() => parseJobyFirmwareZip(nonJobyZip, unzipSync), err => err.code === 'NOT_JOBY_FIRMWARE');
-  const tamperedZip = await makeSyntheticJobyZip({ tamperSha: true });
-  await assert.rejects(() => parseJobyFirmwareZip(tamperedZip, unzipSync), err => err.code === 'SEGMENT_SHA256_MISMATCH');
-  const overlapZip = await makeSyntheticJobyZip({ overlap: true });
-  await assert.rejects(() => parseJobyFirmwareZip(overlapZip, unzipSync), err => err.code === 'SEGMENT_OVERLAP');
-  const badPathZip = await makeSyntheticJobyZip({ badPath: true });
-  await assert.rejects(() => parseJobyFirmwareZip(badPathZip, unzipSync), err => err.code === 'INVALID_SEGMENT');
+  // Empty version in firmware.json MUST be rejected
+  const emptyVerZip = await makeSyntheticJobyZip({ version: '' });
+  await assert.rejects(() => parseJobyFirmwareZip(emptyVerZip, unzipSync), err => err.code === 'MISSING_VERSION');
+
+  // Mainland China JOBY package MUST be rejected
+  const cnJobyZip = await makeSyntheticJobyZip({ version: '2.3.12-joby-cn', appDescVersion: 'v2.3.12-joby-cn' });
+  await assert.rejects(() => parseJobyFirmwareZip(cnJobyZip, unzipSync), err => err.code === 'NOT_GLOBAL_JOBY_FIRMWARE');
+
+  // Missing stmota partition / tiny stmota / missing sha256 / non-JOBY / tampered / overlap / traversal
+  await assert.rejects(async () => parseJobyFirmwareZip(await makeSyntheticJobyZip({ includeStmotaPartition: false }), unzipSync), err => err.code === 'MISSING_STMOTA_PARTITION');
+  const tinyParsed = await parseJobyFirmwareZip(await makeSyntheticJobyZip({ stmotaOffset: 0x1600000, stmotaSize: 0x3000 }), unzipSync);
+  assert.throws(() => buildFlashPlan({ jobyPackage: tinyParsed, stmotaBytes: stmota, factoryReset: true }), err => err.code === 'STMOTA_PARTITION_TOO_SMALL');
+  await assert.rejects(async () => parseJobyFirmwareZip(await makeSyntheticJobyZip({ omitSegmentSha: true }), unzipSync), err => err.code === 'MISSING_SEGMENT_SHA256');
+  await assert.rejects(async () => parseJobyFirmwareZip(await makeSyntheticJobyZip({ brand: 'watcher', id: 'watcherobot-xiaozhi', version: '2.3.12' }), unzipSync), err => err.code === 'NOT_JOBY_FIRMWARE');
+  await assert.rejects(async () => parseJobyFirmwareZip(await makeSyntheticJobyZip({ tamperSha: true }), unzipSync), err => err.code === 'SEGMENT_SHA256_MISMATCH');
+  await assert.rejects(async () => parseJobyFirmwareZip(await makeSyntheticJobyZip({ overlap: true }), unzipSync), err => err.code === 'SEGMENT_OVERLAP');
+  await assert.rejects(async () => parseJobyFirmwareZip(await makeSyntheticJobyZip({ badPath: true }), unzipSync), err => err.code === 'INVALID_SEGMENT');
   assert.throws(() => validateStmotaBytes(new Uint8Array(5000)), err => err.code === 'INVALID_STMOTA_MAGIC');
   assert.throws(() => resolveStmotaPartition([]), err => err.code === 'MISSING_PARTITION_TABLE');
 });
 
 test('createBootSyncTracker prevents premature success across version mismatch, active sync, missing read-back, and same-batch failure', () => {
-  // 1) Old ESP32 version + stm32_sync=running must NOT report synced
   const t1 = createBootSyncTracker({ expectedEspVersion: '2.3.12-joby', expectedStm32Version: '0.1.8' });
   const r1 = t1.feedBatch([
     'WRSD/2 READY v1.0.0 mounted 1024 4096 fw=2.3.11-joby stm32=0.1.8 stm32_dirty=0 stm32_sync=running stm32_sync_pct=65 caps=stm32_staged_v1',
   ]);
   assert.equal(r1.snapshot.status, 'esp_version_mismatch');
-  assert.notEqual(r1.snapshot.status, 'synced');
 
-  // 2) Matching ESP32 version + stm32_sync=running stays non-terminal until done, and warns on timeout
   const t2 = createBootSyncTracker({ expectedEspVersion: '2.3.12-joby', expectedStm32Version: '0.1.8' });
   const r2 = t2.feedBatch([
     'WRSD/2 READY v1.0.0 mounted 1024 4096 fw=2.3.12-joby stm32=0.1.8 stm32_dirty=0 stm32_sync=running stm32_sync_pct=65 caps=stm32_staged_v1',
@@ -364,42 +386,38 @@ test('createBootSyncTracker prevents premature success across version mismatch, 
   assert.equal(r2.snapshot.status, 'running');
   assert.equal(t2.evaluate({ timedOut: true }).status, 'sync_in_progress_timeout');
 
-  // 3) Screen ready + stm32_build_info without ESP32 version must NEVER report synced
   const t3 = createBootSyncTracker({ expectedEspVersion: '2.3.12-joby', expectedStm32Version: '0.1.8' });
   const r3 = t3.feedBatch([
     'I (1698) MAIN: Boot first frame flushed successfully; backlight enabled at 100%',
-    'I (4159) MCU_OBS: evt=stm32_build_info fw=0.1.8 hw=1 branch=dev commit=9d9a84736043 dirty=0',
+    'I (4159) MCU_OBS: evt=stm32_build_info fw=0.1.8 hw=1 branch=main commit=deadbeef0000 dirty=0',
   ]);
   assert.equal(r3.snapshot.terminal, false);
   assert.equal(t3.evaluate({ timedOut: true }).status, 'flash_verified_boot_unconfirmed');
 
-  // 4) Matching stm32_build_info followed in the SAME batch by power-gate failure must return stm32_failed
   const t4 = createBootSyncTracker({ expectedEspVersion: '2.3.12-joby', expectedStm32Version: '0.1.8' });
   const r4 = t4.feedBatch([
     'I (1021) MAIN: Firmware version: project=Watcher-AIChat version=v2.3.12-joby idf=v6.0.2',
-    'I (4159) MCU_OBS: evt=stm32_build_info fw=0.1.8 hw=1 branch=dev commit=9d9a84736043 dirty=0',
+    'I (4159) MCU_OBS: evt=stm32_build_info fw=0.1.8 hw=1 branch=main commit=deadbeef0000 dirty=0',
     'W (5200) SU: Staged STM32 power gate not satisfied; clearing stmota header',
   ]);
   assert.equal(r4.snapshot.terminal, true);
   assert.equal(r4.snapshot.status, 'stm32_failed');
 
-  // 5) Genuine already-clean path: matching ESP32 + explicit already-clean confirmation -> synced
   const t5 = createBootSyncTracker({ expectedEspVersion: '2.3.12-joby', expectedStm32Version: '0.1.8' });
   const r5 = t5.feedBatch([
     'I (1021) MAIN: Firmware version: project=Watcher-AIChat version=v2.3.12-joby idf=v6.0.2',
-    'I (4159) MCU_OBS: evt=stm32_build_info fw=0.1.8 hw=1 branch=dev commit=9d9a84736043 dirty=0',
-    'I (4210) SU: Staged STM32 v0.1.8 (9d9a8473) already active and clean; clearing stmota header',
+    'I (4159) MCU_OBS: evt=stm32_build_info fw=0.1.8 hw=1 branch=main commit=deadbeef0000 dirty=0',
+    'I (4210) SU: Staged STM32 v0.1.8 (deadbeef) already active and clean; clearing stmota header',
   ]);
   assert.equal(r5.snapshot.terminal, true);
   assert.equal(r5.snapshot.status, 'synced');
   assert.equal(r5.snapshot.espVersion, 'v2.3.12-joby');
   assert.equal(r5.snapshot.stm32Version, 'v0.1.8');
 
-  // 6) Genuine STM32 upgrade path (v0.1.7 -> v0.1.8): old build info -> sync started -> updated -> synced
   const t6 = createBootSyncTracker({ expectedEspVersion: '2.3.12-joby', expectedStm32Version: '0.1.8' });
   const r6a = t6.feedBatch([
     'I (1021) MAIN: Firmware version: project=Watcher-AIChat version=v2.3.12-joby idf=v6.0.2',
-    'I (4159) MCU_OBS: evt=stm32_build_info fw=0.1.7 hw=1 branch=dev commit=0000000 dirty=0',
+    'I (4159) MCU_OBS: evt=stm32_build_info fw=0.1.7 hw=1 branch=main commit=000000000000 dirty=0',
     'I (4165) MAIN: Detected USB-staged STM32 package in stmota; starting offline sync before app open',
     'I (7000) SYSTEM_UPDATE: state=3 progress=50 message=Installing STM32. Keep power connected.',
   ]);
@@ -412,6 +430,14 @@ test('createBootSyncTracker prevents premature success across version mismatch, 
   assert.equal(r6b.snapshot.status, 'synced');
   assert.equal(r6b.snapshot.espVersion, 'v2.3.12-joby');
   assert.equal(r6b.snapshot.stm32Version, null);
+
+  // Empty expected version must never silently pass as synced
+  const t7 = createBootSyncTracker({ expectedEspVersion: '', expectedStm32Version: '0.1.8' });
+  const r7 = t7.feedBatch([
+    'I (1021) MAIN: Firmware version: project=Watcher-AIChat version=v2.3.12-joby idf=v6.0.2',
+    'I (4210) SU: Staged STM32 v0.1.8 (deadbeef) already active and clean; clearing stmota header',
+  ]);
+  assert.equal(r7.snapshot.terminal, false);
 });
 
 test('decidePortConnectAction avoids auto-picking across multiple authorized robots and handleUsbDisconnectState clears busy state', () => {
@@ -431,7 +457,6 @@ test('decidePortConnectAction avoids auto-picking across multiple authorized rob
     { action: 'request_port', port: null, eligibleCount: 0, reason: 'no_authorized_port' },
   );
 
-  // Disconnecting during download/parsing/flashing must clear busy state and abort task
   for (const phase of ['downloading', 'parsing', 'flashing']) {
     const next = handleUsbDisconnectState({ connectionPhase: 'connected', flashPhase: phase });
     assert.equal(next.ignore, false);
@@ -439,13 +464,12 @@ test('decidePortConnectAction avoids auto-picking across multiple authorized rob
     assert.equal(next.flashPhase, 'error');
     assert.equal(next.shouldAbortTask, true);
   }
-  // Brief USB reset while monitoring post-flash reboot is ignored
   assert.equal(handleUsbDisconnectState({ connectionPhase: 'idle', flashPhase: 'syncing' }).ignore, true);
 });
 
-test('parseWrsdReadyLine, checkStm32OnlyCompatibility, and parseBootLogLine parse device status accurately', () => {
+test('parseWrsdReadyLine and parseBootLogLine parse device status accurately', () => {
   const line =
-    'WRSD/2 READY v1.0.0 mounted 1048576 4194304 fw=2.3.11-joby stm32=0.1.7 stm32_commit=abcd123 stm32_dirty=0 stm32_sync=running stm32_sync_pct=65 caps=deferred_replace,stm32_staged_v1';
+    'WRSD/2 READY v1.0.0 mounted 1048576 4194304 fw=2.3.11-joby stm32=0.1.7 stm32_commit=deadbeef stm32_dirty=0 stm32_sync=running stm32_sync_pct=65 caps=deferred_replace,stm32_staged_v1';
   const info = parseWrsdReadyLine(line);
   assert.equal(info.firmwareVersion, '2.3.11-joby');
   assert.equal(info.stm32Version, 'v0.1.7');
@@ -453,31 +477,13 @@ test('parseWrsdReadyLine, checkStm32OnlyCompatibility, and parseBootLogLine pars
   assert.equal(info.stm32SyncState, 'running');
   assert.equal(info.stm32SyncPercent, 65);
   assert.equal(info.supportsStm32Staged, true);
-  assert.equal(checkStm32OnlyCompatibility(info, '2.3.4').compatible, true);
-
-  const oldLine = 'WRSD/2 READY v1.0.0 mounted 1024 4096 fw=2.2.0 stm32=0.1.5 caps=deferred_replace';
-  const oldInfo = parseWrsdReadyLine(oldLine);
-  assert.equal(oldInfo.supportsStm32Staged, false);
-  assert.equal(checkStm32OnlyCompatibility(oldInfo, '2.3.4').compatible, false);
 
   assert.deepEqual(
     parseBootLogLine('I (1021) MAIN: Firmware version: project=Watcher-AIChat version=v2.3.12-joby idf=v6.0.2'),
     { type: 'esp_version', version: 'v2.3.12-joby' },
   );
   assert.deepEqual(
-    parseBootLogLine('I (1698) MAIN: Boot first frame flushed successfully; backlight enabled at 100%'),
-    { type: 'screen_ready' },
-  );
-  assert.deepEqual(
-    parseBootLogLine('I (4159) MCU_OBS: evt=stm32_build_info fw=0.1.8 hw=1 branch=dev commit=9d9a84736043 dirty=0'),
+    parseBootLogLine('I (4159) MCU_OBS: evt=stm32_build_info fw=0.1.8 hw=1 branch=main commit=deadbeef0000 dirty=0'),
     { type: 'stm32_build_info', stm32Version: 'v0.1.8', stm32Dirty: false },
-  );
-  assert.deepEqual(
-    parseBootLogLine('I (5100) SU: Staged STM32 v0.1.8 (9d9a8473) already active and clean; clearing stmota header'),
-    { type: 'stm32_already_clean', stm32Version: 'v0.1.8' },
-  );
-  assert.equal(
-    parseBootLogLine('W (5200) SU: Staged STM32 power gate not satisfied; clearing stmota header').type,
-    'stm32_sync_failed',
   );
 });

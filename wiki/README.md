@@ -78,27 +78,56 @@ Linux systemd 直接调用 Python 核心，无需安装 Node.js 构建环境。
 
 ## JOBY 在线烧录同源代理（Nginx 可选配置）
 
-`/products/watcherobot/joby-support` 网页烧录工具会通过同源路径 `/api/joby-firmware/...` 从 GitHub 公开仓库读取最新海外版 JOBY 与底盘 STM32 固件。本地 `npm run docs:dev` 已自带同源开发代理；线上 AWS 静态站点启用「网页内一键直下并烧录」（跳过浏览器跨域限制）时，可直接将以下**无缓存依赖**的只读白名单配置放入 `wiki.orulink.ai` 的 Nginx `server` 块中：
+`/products/watcherobot/joby-support` 网页烧录工具会通过同源路径 `/api/joby-firmware/...` 从 GitHub 公开仓库读取最新海外版 JOBY 与底盘 STM32 固件。本地 `npm run docs:dev` 已自带同源开发代理；线上 AWS 静态站点启用「网页内一键直下并烧录」（跳过浏览器跨域限制）时，可直接将以下**无缓存依赖且已开启上游 TLS 证书校验**的只读白名单配置放入 `wiki.orulink.ai` 的 Nginx `server` 块中：
 
 ```nginx
 location = /api/joby-firmware/releases {
     limit_except GET HEAD { deny all; }
     proxy_ssl_server_name on;
+    proxy_ssl_verify on;
+    proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+    proxy_ssl_verify_depth 2;
     proxy_set_header Host api.github.com;
     proxy_set_header User-Agent "watcherobot-wiki-joby-proxy/1.0";
     proxy_set_header Accept "application/vnd.github+json";
+    proxy_set_header Cookie "";
+    proxy_set_header Authorization "";
+    proxy_hide_header Set-Cookie;
     proxy_pass https://api.github.com/repos/orulink-ai/WatcheRobot-firmware-releases/releases?per_page=100;
 }
 
-location ~ ^/api/joby-firmware/download/((?:joby|stm32)-v[0-9]+\.[0-9]+\.[0-9]+)/(watcherobot-xiaozhi-joby-v[0-9]+\.[0-9]+\.[0-9]+-esp32s3\.zip|watcherobot-stm32-v[0-9]+\.[0-9]+\.[0-9]+\.stmota\.bin|SHA256SUMS\.txt|release-metadata\.json)$ {
+location ~* ^/api/joby-firmware/download/(joby-v[0-9]+\.[0-9]+\.[0-9]+)/(watcherobot-xiaozhi-joby-v[0-9]+\.[0-9]+\.[0-9]+-esp32s3\.zip|SHA256SUMS\.txt)$ {
     limit_except GET HEAD { deny all; }
     resolver 1.1.1.1 8.8.8.8 valid=300s ipv6=off;
     proxy_ssl_server_name on;
+    proxy_ssl_verify on;
+    proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+    proxy_ssl_verify_depth 2;
     proxy_set_header Host github.com;
     proxy_set_header User-Agent "watcherobot-wiki-joby-proxy/1.0";
+    proxy_set_header Cookie "";
+    proxy_set_header Authorization "";
+    proxy_hide_header Set-Cookie;
     proxy_pass https://github.com/orulink-ai/WatcheRobot-firmware-releases/releases/download/$1/$2;
     proxy_intercept_errors on;
-    error_page 301 302 307 = @joby_github_redirect;
+    error_page 301 302 307 308 = @joby_github_redirect;
+}
+
+location ~* ^/api/joby-firmware/download/(stm32-v[0-9]+\.[0-9]+\.[0-9]+)/(watcherobot-stm32-v[0-9]+\.[0-9]+\.[0-9]+\.stmota\.bin|SHA256SUMS\.txt)$ {
+    limit_except GET HEAD { deny all; }
+    resolver 1.1.1.1 8.8.8.8 valid=300s ipv6=off;
+    proxy_ssl_server_name on;
+    proxy_ssl_verify on;
+    proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+    proxy_ssl_verify_depth 2;
+    proxy_set_header Host github.com;
+    proxy_set_header User-Agent "watcherobot-wiki-joby-proxy/1.0";
+    proxy_set_header Cookie "";
+    proxy_set_header Authorization "";
+    proxy_hide_header Set-Cookie;
+    proxy_pass https://github.com/orulink-ai/WatcheRobot-firmware-releases/releases/download/$1/$2;
+    proxy_intercept_errors on;
+    error_page 301 302 307 308 = @joby_github_redirect;
 }
 
 location @joby_github_redirect {
@@ -109,13 +138,18 @@ location @joby_github_redirect {
         return 502;
     }
     proxy_ssl_server_name on;
+    proxy_ssl_verify on;
+    proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+    proxy_ssl_verify_depth 2;
     proxy_set_header User-Agent "watcherobot-wiki-joby-proxy/1.0";
+    proxy_set_header Cookie "";
+    proxy_set_header Authorization "";
     proxy_hide_header Set-Cookie;
     proxy_pass $saved_redirect_location;
 }
 ```
 
-如需同时启用缓存以规避 GitHub API 匿名限流，**必须先在 `http` 块中定义缓存区**（并确保缓存目录存在且 Nginx 工作进程可写），再向上述三个 `location` 块补入 `proxy_cache joby_fw;` 和 `proxy_cache_valid`：
+如需同时启用缓存以规避 GitHub API 匿名限流，**必须先在 `http` 块中定义缓存区**（并确保缓存目录存在且 Nginx 工作进程可写），再向上述 `location` 块补入固定缓存键（忽略查询串防止缓存击穿）与缓存有效期：
 
 ```nginx
 # 1) 放在 http {} 块内：
@@ -123,9 +157,11 @@ proxy_cache_path /var/cache/nginx/joby_firmware levels=1:2 keys_zone=joby_fw:10m
 
 # 2) 在 releases 的 location 块补加：
 #    proxy_cache joby_fw;
+#    proxy_cache_key "$scheme$proxy_host$uri";
 #    proxy_cache_valid 200 5m;
-# 3) 在 download 与 @joby_github_redirect 块补加：
+# 3) 在两个 download 与 @joby_github_redirect 块补加：
 #    proxy_cache joby_fw;
+#    proxy_cache_key "$scheme$proxy_host$uri";
 #    proxy_cache_valid 200 1h;
 ```
 

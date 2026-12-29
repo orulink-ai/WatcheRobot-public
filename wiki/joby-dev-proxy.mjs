@@ -143,7 +143,20 @@ function attachJobyProxyMiddleware(middlewares) {
         res.end();
         return;
       }
-      Readable.fromWeb(upstream.body).pipe(res);
+      const stream = Readable.fromWeb(upstream.body);
+      stream.on('error', err => {
+        if (!res.headersSent) {
+          res.statusCode = 502;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ error: 'Upstream stream failed', detail: String(err?.message || err) }));
+        } else {
+          res.destroy(err);
+        }
+      });
+      res.on('close', () => {
+        if (!stream.destroyed) stream.destroy();
+      });
+      stream.pipe(res);
     } catch (err) {
       res.statusCode = 502;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');

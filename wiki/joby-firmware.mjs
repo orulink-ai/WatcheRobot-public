@@ -1,4 +1,4 @@
-// Pure JOBY (Global) firmware release discovery, validation, flashing plan, device edition check,
+// Pure Global JOBY firmware discovery, validation, flashing plan, device edition check,
 // and post-boot STM32 sync state machine.
 // Zero DOM or Node-only dependencies so it runs identically in browsers, VitePress SSR/dev, and Node tests.
 
@@ -13,12 +13,14 @@ export const WATCHE_SERIAL_FILTERS = Object.freeze([
 ]);
 
 export const FLASH_SIZE_BYTES = 32 * 1024 * 1024;
+export const FLASH_SECTOR_SIZE = 4096;
 export const PARTITION_TABLE_OFFSET = 0x8000;
+export const PARTITION_TABLE_READ_SIZE = 3072;
 export const OTA_0_OFFSET = 0x20000;
 export const OTA_1_OFFSET = 0x520000;
 export const ESP_APP_DESC_MAGIC = 0xabcd5432;
 export const ESP_APP_DESC_IMAGE_OFFSET = 0x20;
-export const ESP_APP_DESC_READ_SIZE = 0x120; // 288 bytes covers image header + full esp_app_desc_t
+export const ESP_APP_DESC_READ_SIZE = 0x120;
 
 export const STMOTA_PARTITION_OFFSET = 0x1570000;
 export const STMOTA_PARTITION_SIZE = 0x20000;
@@ -26,11 +28,10 @@ export const STMOTA_MAGIC = 'WSTMSTG1';
 export const STMOTA_MIN_SIZE = 4096 + 8;
 export const STMOTA_MAX_SIZE = 4096 + 55 * 1024;
 export const STM32_STAGED_CAPABILITY = 'stm32_staged_v1';
-export const DEFAULT_MIN_ESP_FOR_STM32 = '2.3.4';
 
 export const FACTORY_RESET_MARKER_MAGIC = 'WFRSTG1\0';
 export const FACTORY_RESET_MARKER_VERSION = 1;
-export const FACTORY_RESET_MARKER_SECTOR_SIZE = 4096;
+export const FACTORY_RESET_MARKER_SECTOR_SIZE = FLASH_SECTOR_SIZE;
 export const FACTORY_RESET_MARKER_MIN_PARTITION_SIZE = 8192;
 export const FACTORY_RESET_MARKER_DEFAULT_OFFSET =
   STMOTA_PARTITION_OFFSET + STMOTA_PARTITION_SIZE - FACTORY_RESET_MARKER_SECTOR_SIZE; // 0x158F000
@@ -44,6 +45,7 @@ export const ALLOWED_REDIRECT_HOSTS = new Set([
   'objects.githubusercontent.com',
 ]);
 
+const PROTECTED_PARTITION_LABELS = new Set(['nvs', 'nvsfactory', 'phy_init']);
 const ALLOWED_FLASH_MODES = new Set(['dio', 'qio', 'dout', 'qout', 'keep']);
 const ALLOWED_FLASH_FREQS = new Set(['80m', '40m', '26m', '20m', 'keep']);
 const ALLOWED_FLASH_SIZES = new Set(['32MB', '16MB', '8MB', '4MB', '2MB', 'detect', 'keep']);
@@ -68,7 +70,7 @@ export function isAllowedJobyProxyTarget(tag, asset) {
     return JOBY_ZIP_ASSET_RE.test(asset) || asset === 'SHA256SUMS.txt';
   }
   if (STM32_TAG_RE.test(tag)) {
-    return STM32_STMOTA_ASSET_RE.test(asset) || asset === 'SHA256SUMS.txt' || asset === 'release-metadata.json';
+    return STM32_STMOTA_ASSET_RE.test(asset) || asset === 'SHA256SUMS.txt';
   }
   return false;
 }
@@ -86,6 +88,10 @@ export function buildGitHubDownloadUrl(tag, asset) {
     throw new JobyFirmwareError('INVALID_RELEASE_TARGET', `Disallowed GitHub release target: ${tag}/${asset}`);
   }
   return `https://github.com/${JOBY_GITHUB_REPO}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(asset)}`;
+}
+
+export function buildGitHubReleaseTagUrl(tag) {
+  return `https://github.com/${JOBY_GITHUB_REPO}/releases/tag/${encodeURIComponent(String(tag || ''))}`;
 }
 
 export function parseSemver(value) {
@@ -116,7 +122,6 @@ export function compareSemver(a, b) {
 function normalizeGitHubReleaseEntry(release, kind, version, mainAsset, proxyBase) {
   const assets = Array.isArray(release.assets) ? release.assets : [];
   const shaAsset = assets.find(a => a?.name === 'SHA256SUMS.txt') ?? null;
-  const metaAsset = assets.find(a => a?.name === 'release-metadata.json') ?? null;
   const tag = String(release.tag_name ?? '');
   return {
     kind,
@@ -125,7 +130,8 @@ function normalizeGitHubReleaseEntry(release, kind, version, mainAsset, proxyBas
     displayVersion: kind === 'joby' ? `v${version}-joby` : `v${version}`,
     name: String(release.name || tag),
     publishedAt: String(release.published_at || release.created_at || ''),
-    htmlUrl: String(release.html_url || `https://github.com/${JOBY_GITHUB_REPO}/releases/tag/${encodeURIComponent(tag)}`),
+    // Always construct release link deterministically from repo + validated tag.
+    htmlUrl: buildGitHubReleaseTagUrl(tag),
     notes: String(release.body || ''),
     assetName: mainAsset.name,
     assetSize: Number(mainAsset.size || 0),
@@ -134,10 +140,38 @@ function normalizeGitHubReleaseEntry(release, kind, version, mainAsset, proxyBas
     sha256AssetName: shaAsset ? shaAsset.name : null,
     sha256DirectUrl: shaAsset ? buildGitHubDownloadUrl(tag, shaAsset.name) : null,
     sha256ProxyUrl: shaAsset ? buildProxyDownloadUrl(tag, shaAsset.name, proxyBase) : null,
-    metadataAssetName: metaAsset ? metaAsset.name : null,
-    metadataProxyUrl: metaAsset ? buildProxyDownloadUrl(tag, metaAsset.name, proxyBase) : null,
   };
 }
+
+function pickHigherRelease(currentBest, release, { kind, tagRe, assetRe, expectedAssetName }, proxyBase) {
+  const tag = typeof release.tag_name === 'string' ? release.tag_name.trim() : '';
+  const tagMatch = tag.match(tagRe);
+  if (!tagMatch) return currentBest;
+  const tagVersion = tagMatch[1];
+  const assets = Array.isArray(release.assets) ? release.assets : [];
+  const preferred = expectedAssetName(tagVersion).toLowerCase();
+  const asset =
+    assets.find(a => a?.name?.toLowerCase() === preferred) ??
+    assets.find(a => typeof a?.name === 'string' && assetRe.test(a.name));
+  if (!asset || !isAllowedJobyProxyTarget(tag, asset.name)) return currentBest;
+  const assetVersion = asset.name.match(assetRe)?.[1] ?? tagVersion;
+  if (currentBest && compareSemver(assetVersion, currentBest.version) <= 0) return currentBest;
+  return normalizeGitHubReleaseEntry(release, kind, assetVersion, asset, proxyBase);
+}
+
+const JOBY_RELEASE_SPEC = {
+  kind: 'joby',
+  tagRe: JOBY_TAG_RE,
+  assetRe: JOBY_ZIP_ASSET_RE,
+  expectedAssetName: ver => `watcherobot-xiaozhi-joby-v${ver}-esp32s3.zip`,
+};
+
+const STM32_RELEASE_SPEC = {
+  kind: 'stm32',
+  tagRe: STM32_TAG_RE,
+  assetRe: STM32_STMOTA_ASSET_RE,
+  expectedAssetName: ver => `watcherobot-stm32-v${ver}.stmota.bin`,
+};
 
 export function selectLatestJobyAndStm32Releases(releases, proxyBase = JOBY_PROXY_BASE) {
   if (!Array.isArray(releases)) {
@@ -146,44 +180,11 @@ export function selectLatestJobyAndStm32Releases(releases, proxyBase = JOBY_PROX
 
   let bestJoby = null;
   let bestStm32 = null;
-
   for (const release of releases) {
     if (!release || release.draft || release.prerelease) continue;
-    const tag = typeof release.tag_name === 'string' ? release.tag_name.trim() : '';
-    const assets = Array.isArray(release.assets) ? release.assets : [];
-
-    const jobyMatch = tag.match(JOBY_TAG_RE);
-    if (jobyMatch) {
-      const tagVersion = jobyMatch[1];
-      const expectedName = `watcherobot-xiaozhi-joby-v${tagVersion}-esp32s3.zip`;
-      const asset =
-        assets.find(a => a?.name?.toLowerCase() === expectedName.toLowerCase()) ??
-        assets.find(a => typeof a?.name === 'string' && JOBY_ZIP_ASSET_RE.test(a.name));
-      if (asset && isAllowedJobyProxyTarget(tag, asset.name)) {
-        const assetVersion = asset.name.match(JOBY_ZIP_ASSET_RE)?.[1] ?? tagVersion;
-        if (!bestJoby || compareSemver(assetVersion, bestJoby.version) > 0) {
-          bestJoby = normalizeGitHubReleaseEntry(release, 'joby', assetVersion, asset, proxyBase);
-        }
-      }
-      continue;
-    }
-
-    const stm32Match = tag.match(STM32_TAG_RE);
-    if (stm32Match) {
-      const tagVersion = stm32Match[1];
-      const expectedName = `watcherobot-stm32-v${tagVersion}.stmota.bin`;
-      const asset =
-        assets.find(a => a?.name?.toLowerCase() === expectedName.toLowerCase()) ??
-        assets.find(a => typeof a?.name === 'string' && STM32_STMOTA_ASSET_RE.test(a.name));
-      if (asset && isAllowedJobyProxyTarget(tag, asset.name)) {
-        const assetVersion = asset.name.match(STM32_STMOTA_ASSET_RE)?.[1] ?? tagVersion;
-        if (!bestStm32 || compareSemver(assetVersion, bestStm32.version) > 0) {
-          bestStm32 = normalizeGitHubReleaseEntry(release, 'stm32', assetVersion, asset, proxyBase);
-        }
-      }
-    }
+    bestJoby = pickHigherRelease(bestJoby, release, JOBY_RELEASE_SPEC, proxyBase);
+    bestStm32 = pickHigherRelease(bestStm32, release, STM32_RELEASE_SPEC, proxyBase);
   }
-
   return { joby: bestJoby, stm32: bestStm32 };
 }
 
@@ -366,7 +367,6 @@ export function parseFlashArgs(text) {
   return result;
 }
 
-// Parse ESP-IDF esp_app_desc_t directly from an OTA app image header (at +0x20 or +0x00).
 function readCString(bytes, start, maxLen) {
   let end = start;
   const limit = Math.min(bytes.length, start + maxLen);
@@ -390,26 +390,55 @@ export function parseEspAppDesc(bytes) {
   return null;
 }
 
-// Classify connected device firmware from esp_app_desc_t before writing Flash.
+// Classify a single ESP-IDF app descriptor:
+// Explicitly rejects Mainland China / JoyInside variants BEFORE checking for Global JOBY.
 export function classifyDeviceEdition(appDesc) {
   if (!appDesc || (!appDesc.version && !appDesc.projectName)) {
     return { edition: 'unknown', version: null, projectName: null };
   }
   const version = String(appDesc.version || '').trim() || null;
   const projectName = String(appDesc.projectName || '').trim() || null;
-  const isJoby =
-    (version && /-joby\b/i.test(version)) ||
-    (projectName && /\bjoby\b/i.test(projectName));
-  if (isJoby) {
+  const combined = `${version || ''} ${projectName || ''}`;
+
+  // Reject Mainland China / JoyInside builds first (including hypothetical joby-cn variants).
+  if (/joyinside|(?:^|[-_.\s])cn(?:$|[-_.\s])/i.test(combined)) {
+    return { edition: 'non_joby', version, projectName };
+  }
+
+  const isGlobalJoby =
+    Boolean(version && /-joby(?:$|\+)/i.test(version)) ||
+    Boolean(projectName && /\bjoby\b/i.test(projectName));
+  if (isGlobalJoby) {
     return { edition: 'joby', version, projectName };
   }
+
   const looksLikeWatcherApp =
-    Boolean(projectName && /watcher|xiaozhi|joyinside/i.test(projectName)) ||
+    Boolean(projectName && /watcher|xiaozhi/i.test(projectName)) ||
     Boolean(version && /^v?\d+\.\d+\.\d+/i.test(version));
   if (looksLikeWatcherApp) {
     return { edition: 'non_joby', version, projectName };
   }
   return { edition: 'unknown', version, projectName };
+}
+
+// Evaluate descriptors collected across all app slots on a connected device.
+// Any confirmed non-JOBY slot triggers a hard block so a stale JOBY slot cannot mask an active non-JOBY app.
+export function classifyDeviceAcrossSlots(appDescs) {
+  if (!Array.isArray(appDescs) || appDescs.length === 0) {
+    return { edition: 'unknown', version: null, projectName: null };
+  }
+  let firstJoby = null;
+  for (const desc of appDescs) {
+    if (!desc) continue;
+    const classified = classifyDeviceEdition(desc);
+    if (classified.edition === 'non_joby') {
+      return classified;
+    }
+    if (classified.edition === 'joby' && !firstJoby) {
+      firstJoby = classified;
+    }
+  }
+  return firstJoby ?? { edition: 'unknown', version: null, projectName: null };
 }
 
 export function parsePartitionTable(bytes) {
@@ -420,23 +449,41 @@ export function parsePartitionTable(bytes) {
     const m0 = data[pos];
     const m1 = data[pos + 1];
     if (m0 === 0xff && m1 === 0xff) break;
-    if (m0 === 0xeb && m1 === 0xeb) break; // MD5 entry marks end of table
+    if (m0 === 0xeb && m1 === 0xeb) break;
     if (m0 !== 0xaa || m1 !== 0x50) continue;
     const type = data[pos + 2];
     const subtype = data[pos + 3];
     const offset = view.getUint32(pos + 4, true);
     const size = view.getUint32(pos + 8, true);
-    let end = pos + 12;
-    while (end < pos + 28 && data[end] !== 0) end += 1;
-    const label = textDecoder.decode(data.subarray(pos + 12, end));
+    const label = readCString(data, pos + 12, 16);
     const flags = view.getUint32(pos + 28, true);
     partitions.push({ type, subtype, offset, size, label, flags });
   }
   return partitions;
 }
 
-// Resolve and validate the single stmota partition from the package's partition-table.bin (0x8000).
-// Both staged .stmota.bin and optional factory-reset marker share this exact validated partition.
+export function extractAppSlotOffsets(partitionTableBytes) {
+  const partitions = parsePartitionTable(partitionTableBytes);
+  const offsets = [];
+  for (const part of partitions) {
+    // type === 0 is app (factory = 0x00, ota_0..ota_15 = 0x10..0x1f)
+    if (part.type === 0 && part.offset > 0 && part.size >= ESP_APP_DESC_READ_SIZE) {
+      offsets.push(part.offset);
+    }
+  }
+  return offsets;
+}
+
+function rangesOverlap(aStart, aEnd, bStart, bEnd) {
+  return aStart < bEnd && bStart < aEnd;
+}
+
+function sectorEnd(offset, size) {
+  return Math.ceil((offset + size) / FLASH_SECTOR_SIZE) * FLASH_SECTOR_SIZE;
+}
+
+// Resolve and validate the single stmota partition from partition-table.bin (0x8000),
+// verifying it does not overlap ANY other partition declared in the partition table.
 export function resolveStmotaPartition(segments, flashSizeLimit = FLASH_SIZE_BYTES) {
   const partSeg = Array.isArray(segments)
     ? segments.find(seg => seg?.offset === PARTITION_TABLE_OFFSET && seg?.data)
@@ -447,7 +494,8 @@ export function resolveStmotaPartition(segments, flashSizeLimit = FLASH_SIZE_BYT
       'Firmware package is missing partition-table.bin at 0x8000.',
     );
   }
-  const matches = parsePartitionTable(partSeg.data).filter(
+  const partitions = parsePartitionTable(partSeg.data);
+  const matches = partitions.filter(
     part => part.type === 1 && part.subtype === 0x42 && part.label === 'stmota',
   );
   if (matches.length !== 1) {
@@ -459,9 +507,9 @@ export function resolveStmotaPartition(segments, flashSizeLimit = FLASH_SIZE_BYT
   const part = matches[0];
   if (
     part.offset <= 0 ||
-    part.offset % FACTORY_RESET_MARKER_SECTOR_SIZE !== 0 ||
+    part.offset % FLASH_SECTOR_SIZE !== 0 ||
     part.size < FACTORY_RESET_MARKER_MIN_PARTITION_SIZE ||
-    part.size % FACTORY_RESET_MARKER_SECTOR_SIZE !== 0 ||
+    part.size % FLASH_SECTOR_SIZE !== 0 ||
     part.offset + part.size > flashSizeLimit
   ) {
     throw new JobyFirmwareError(
@@ -469,19 +517,23 @@ export function resolveStmotaPartition(segments, flashSizeLimit = FLASH_SIZE_BYT
       `Invalid stmota partition bounds (offset=0x${part.offset.toString(16)}, size=0x${part.size.toString(16)}).`,
     );
   }
+
+  for (const other of partitions) {
+    if (other === part) continue;
+    if (rangesOverlap(part.offset, part.offset + part.size, other.offset, other.offset + other.size)) {
+      throw new JobyFirmwareError(
+        'STMOTA_PARTITION_OVERLAP',
+        `stmota partition overlaps partition "${other.label}" (0x${other.offset.toString(16)}).`,
+      );
+    }
+  }
+
   return {
     offset: part.offset,
     size: part.size,
     factoryResetMarkerOffset: part.offset + part.size - FACTORY_RESET_MARKER_SECTOR_SIZE,
+    partitions,
   };
-}
-
-export function resolveFactoryResetMarkerOffset(segments) {
-  try {
-    return resolveStmotaPartition(segments).factoryResetMarkerOffset;
-  } catch {
-    return FACTORY_RESET_MARKER_DEFAULT_OFFSET;
-  }
 }
 
 export function buildFactoryResetMarkerSector() {
@@ -564,12 +616,19 @@ export async function parseJobyFirmwareZip(zipBytes, unzipFn) {
     throw new JobyFirmwareError('UNSUPPORTED_CHIP', `Unsupported target chip: ${metadata?.chip || 'unknown'}`);
   }
 
+  const version = String(metadata?.version || '').trim();
+  if (!version) {
+    throw new JobyFirmwareError('MISSING_VERSION', 'firmware.json is missing a non-empty version.');
+  }
   const brand = String(metadata?.brand || '').toLowerCase();
   const id = String(metadata?.id || '').toLowerCase();
-  const version = String(metadata?.version || '');
-  const isJoby = brand === 'joby' || id.includes('joby') || /-joby\b/i.test(version);
+  const combinedMeta = `${brand} ${id} ${version}`;
+  if (/joyinside|(?:^|[-_.\s])cn(?:$|[-_.\s])/i.test(combinedMeta)) {
+    throw new JobyFirmwareError('NOT_GLOBAL_JOBY_FIRMWARE', 'Mainland China / JoyInside firmware is not supported on this page.');
+  }
+  const isJoby = brand === 'joby' || id.includes('joby') || /-joby(?:$|\+)/i.test(version);
   if (!isJoby) {
-    throw new JobyFirmwareError('NOT_JOBY_FIRMWARE', 'This firmware package is not a JOBY edition firmware.');
+    throw new JobyFirmwareError('NOT_JOBY_FIRMWARE', 'This firmware package is not a Global JOBY edition firmware.');
   }
 
   if (!Array.isArray(metadata.segments) || metadata.segments.length === 0) {
@@ -601,7 +660,6 @@ export async function parseJobyFirmwareZip(zipBytes, unzipFn) {
     if (offset + data.length > flashSizeLimit) {
       throw new JobyFirmwareError('SEGMENT_OUT_OF_RANGE', `Segment ${relPath} exceeds 32 MB flash size.`);
     }
-    // Mandatory per-segment SHA-256 verification.
     const declaredSha = typeof item.sha256 === 'string' ? item.sha256.trim().toLowerCase() : '';
     if (!SHA256_HEX_RE.test(declaredSha)) {
       throw new JobyFirmwareError(
@@ -632,6 +690,39 @@ export async function parseJobyFirmwareZip(zipBytes, unzipFn) {
   }
 
   const stmotaPartition = resolveStmotaPartition(segments, flashSizeLimit);
+
+  // Reject any segment whose 4 KiB erased sector range touches protected calibration/Wi-Fi partitions.
+  const protectedParts = stmotaPartition.partitions.filter(p =>
+    PROTECTED_PARTITION_LABELS.has(p.label.toLowerCase()),
+  );
+  for (const seg of segments) {
+    const segStart = Math.floor(seg.offset / FLASH_SECTOR_SIZE) * FLASH_SECTOR_SIZE;
+    const segEnd = sectorEnd(seg.offset, seg.size);
+    for (const prot of protectedParts) {
+      if (rangesOverlap(segStart, segEnd, prot.offset, prot.offset + prot.size)) {
+        throw new JobyFirmwareError(
+          'PROTECTED_PARTITION_OVERLAP',
+          `Segment ${seg.path} overlaps protected partition "${prot.label}" (0x${prot.offset.toString(16)}).`,
+        );
+      }
+    }
+  }
+
+  // Verify the embedded esp_app_desc_t in the primary app image confirms Global JOBY edition.
+  const appSlotOffsets = new Set(extractAppSlotOffsets(segments.find(s => s.offset === PARTITION_TABLE_OFFSET).data));
+  const primaryAppSeg =
+    segments.find(s => appSlotOffsets.has(s.offset)) ??
+    segments.find(s => s.offset === OTA_0_OFFSET);
+  if (primaryAppSeg) {
+    const appDesc = parseEspAppDesc(primaryAppSeg.data);
+    if (!appDesc || classifyDeviceEdition(appDesc).edition !== 'joby') {
+      throw new JobyFirmwareError(
+        'NOT_JOBY_APP_IMAGE',
+        `Primary app binary (${primaryAppSeg.path}) does not carry a valid Global JOBY descriptor.`,
+      );
+    }
+  }
+
   const flashArgsText = entries['flash_args.txt'] ? textDecoder.decode(entries['flash_args.txt']) : '';
   const flashOptions = parseFlashArgs(flashArgsText);
 
@@ -645,79 +736,56 @@ export async function parseJobyFirmwareZip(zipBytes, unzipFn) {
     },
     flashOptions,
     segments,
-    stmotaPartition,
+    stmotaPartition: {
+      offset: stmotaPartition.offset,
+      size: stmotaPartition.size,
+      factoryResetMarkerOffset: stmotaPartition.factoryResetMarkerOffset,
+    },
     factoryResetMarkerOffset: stmotaPartition.factoryResetMarkerOffset,
     totalBytes: segments.reduce((sum, seg) => sum + seg.size, 0),
   };
 }
 
-export function buildFlashPlan({ mode, jobyPackage = null, stmotaBytes = null, factoryReset = false }) {
-  const entries = [];
-  let flashMode = 'dio';
-  let flashFreq = '80m';
-  let flashSize = '32MB';
-  let includesStm32 = false;
-  let includesFactoryReset = false;
+// Always builds the unified Global JOBY ESP32-S3 + Chassis STM32 flash plan.
+export function buildFlashPlan({ jobyPackage = null, stmotaBytes = null, factoryReset = false } = {}) {
+  if (!jobyPackage || !Array.isArray(jobyPackage.segments) || jobyPackage.segments.length === 0) {
+    throw new JobyFirmwareError('MISSING_JOBY_PACKAGE', 'JOBY firmware package (.zip) is required.');
+  }
+  if (!stmotaBytes) {
+    throw new JobyFirmwareError('MISSING_STMOTA', 'STM32 staged package (.stmota.bin) is required.');
+  }
 
-  if (mode === 'stm32_only') {
-    if (!stmotaBytes) {
-      throw new JobyFirmwareError('MISSING_STMOTA', 'STM32 staged package (.stmota.bin) is required.');
-    }
-    const stmBytes = stmotaBytes instanceof Uint8Array ? stmotaBytes : new Uint8Array(stmotaBytes);
-    validateStmotaBytes(stmBytes);
-    entries.push({ address: STMOTA_PARTITION_OFFSET, data: stmBytes, label: 'stm32-staged.stmota.bin' });
-    flashMode = 'keep';
-    flashFreq = 'keep';
-    flashSize = '32MB';
-    includesStm32 = true;
-  } else if (mode === 'joby_and_stm32' || mode === 'joby_only') {
-    if (!jobyPackage || !Array.isArray(jobyPackage.segments) || jobyPackage.segments.length === 0) {
-      throw new JobyFirmwareError('MISSING_JOBY_PACKAGE', 'JOBY firmware package (.zip) is required.');
-    }
-    const flashSizeLimit = Number(jobyPackage.metadata?.flashSize || FLASH_SIZE_BYTES);
-    // Always derive both stmota staging address AND reset marker from the same validated partition table!
-    const stmotaPartition = resolveStmotaPartition(jobyPackage.segments, flashSizeLimit);
-    flashMode = jobyPackage.flashOptions?.flashMode || 'dio';
-    flashFreq = jobyPackage.flashOptions?.flashFreq || '80m';
-    flashSize = jobyPackage.flashOptions?.flashSize || '32MB';
+  const flashSizeLimit = Number(jobyPackage.metadata?.flashSize || FLASH_SIZE_BYTES);
+  const stmotaPartition = resolveStmotaPartition(jobyPackage.segments, flashSizeLimit);
+  const stmBytes = stmotaBytes instanceof Uint8Array ? stmotaBytes : new Uint8Array(stmotaBytes);
+  validateStmotaBytes(stmBytes);
 
-    for (const seg of jobyPackage.segments) {
-      entries.push({ address: seg.offset, data: seg.data, label: seg.path });
-    }
-    if (mode === 'joby_and_stm32') {
-      if (!stmotaBytes) {
-        throw new JobyFirmwareError('MISSING_STMOTA', 'STM32 staged package (.stmota.bin) is required.');
-      }
-      const stmBytes = stmotaBytes instanceof Uint8Array ? stmotaBytes : new Uint8Array(stmotaBytes);
-      validateStmotaBytes(stmBytes);
-      const maxAllowed = factoryReset
-        ? stmotaPartition.size - FACTORY_RESET_MARKER_SECTOR_SIZE
-        : stmotaPartition.size;
-      if (stmBytes.length > maxAllowed) {
-        throw new JobyFirmwareError(
-          'STMOTA_PARTITION_TOO_SMALL',
-          `STM32 package (${stmBytes.length} B) does not fit in stmota partition (${maxAllowed} B available).`,
-        );
-      }
-      entries.push({ address: stmotaPartition.offset, data: stmBytes, label: 'stm32-staged.stmota.bin' });
-      includesStm32 = true;
-    }
-    if (factoryReset) {
-      entries.push({
-        address: stmotaPartition.factoryResetMarkerOffset,
-        data: buildFactoryResetMarkerSector(),
-        label: 'factory-reset-marker.bin',
-      });
-      includesFactoryReset = true;
-    }
-  } else {
-    throw new JobyFirmwareError('INVALID_FLASH_MODE', `Unsupported flash mode: ${mode}`);
+  const maxAllowed = factoryReset
+    ? stmotaPartition.size - FACTORY_RESET_MARKER_SECTOR_SIZE
+    : stmotaPartition.size;
+  if (stmBytes.length > maxAllowed) {
+    throw new JobyFirmwareError(
+      'STMOTA_PARTITION_TOO_SMALL',
+      `STM32 package (${stmBytes.length} B) does not fit in stmota partition (${maxAllowed} B available).`,
+    );
+  }
+
+  const entries = [
+    ...jobyPackage.segments.map(seg => ({ address: seg.offset, data: seg.data, label: seg.path })),
+    { address: stmotaPartition.offset, data: stmBytes, label: 'stm32-staged.stmota.bin' },
+  ];
+  if (factoryReset) {
+    entries.push({
+      address: stmotaPartition.factoryResetMarkerOffset,
+      data: buildFactoryResetMarkerSector(),
+      label: 'factory-reset-marker.bin',
+    });
   }
 
   entries.sort((a, b) => a.address - b.address);
   for (let i = 0; i < entries.length; i += 1) {
     const curr = entries[i];
-    if (curr.address < 0 || curr.address + curr.data.length > FLASH_SIZE_BYTES) {
+    if (curr.address < 0 || curr.address + curr.data.length > flashSizeLimit) {
       throw new JobyFirmwareError('SEGMENT_OUT_OF_RANGE', `Segment ${curr.label} exceeds 32 MB flash size.`);
     }
     if (i > 0) {
@@ -732,15 +800,15 @@ export function buildFlashPlan({ mode, jobyPackage = null, stmotaBytes = null, f
   }
 
   return {
-    mode,
+    mode: 'joby_and_stm32',
     fileArray: entries.map(({ address, data }) => ({ address, data })),
     segmentSummary: entries.map(({ address, data, label }) => ({ address, size: data.length, label })),
-    flashMode,
-    flashFreq,
-    flashSize,
+    flashMode: jobyPackage.flashOptions?.flashMode || 'dio',
+    flashFreq: jobyPackage.flashOptions?.flashFreq || '80m',
+    flashSize: jobyPackage.flashOptions?.flashSize || '32MB',
     totalBytes: entries.reduce((sum, item) => sum + item.data.length, 0),
-    includesStm32,
-    includesFactoryReset,
+    includesStm32: true,
+    includesFactoryReset: Boolean(factoryReset),
   };
 }
 
@@ -800,23 +868,6 @@ export function parseWrsdReadyLine(line) {
     totalBytes: /^\d+$/.test(parts[5] || '') ? Number(parts[5]) : 0,
     capabilities,
   };
-}
-
-export function checkStm32OnlyCompatibility(deviceInfo, minEspVersion = DEFAULT_MIN_ESP_FOR_STM32) {
-  if (!deviceInfo) {
-    return { compatible: true, verified: false, reason: 'unknown_device_version' };
-  }
-  if (deviceInfo.supportsStm32Staged) {
-    return { compatible: true, verified: true, reason: 'capability_present' };
-  }
-  if (deviceInfo.firmwareVersion) {
-    const parsed = parseSemver(deviceInfo.firmwareVersion);
-    if (parsed && compareSemver(parsed, minEspVersion) < 0) {
-      return { compatible: false, verified: true, reason: 'esp_version_too_old' };
-    }
-    return { compatible: false, verified: true, reason: 'missing_staged_capability' };
-  }
-  return { compatible: false, verified: true, reason: 'missing_staged_capability' };
 }
 
 export function parseBootLogLine(line) {
@@ -884,13 +935,6 @@ export function parseBootLogLine(line) {
 }
 
 // Strict post-flash boot & chassis STM32 verification state machine.
-// Distinguishes:
-//   - synced (BOTH actual read-back ESP32 == target AND explicit clean STM32 sync completion)
-//   - stm32_failed (any sync failure line or WRSD/2 stm32_sync=failed)
-//   - esp_version_mismatch (read-back ESP32 version != target)
-//   - sync_in_progress_timeout (still actively syncing when timeout hit — do not power off)
-//   - esp_booted_stm32_unconfirmed (ESP32 verified at target, STM32 sync not yet confirmed)
-//   - flash_verified_boot_unconfirmed (write+MD5 passed, post-reboot confirmation missing)
 export function createBootSyncTracker({ expectedEspVersion = '', expectedStm32Version = '' } = {}) {
   const normExpectedEsp = normalizeFirmwareVersion(expectedEspVersion);
   const normExpectedStm32 = normalizeFirmwareVersion(expectedStm32Version);
@@ -900,15 +944,28 @@ export function createBootSyncTracker({ expectedEspVersion = '', expectedStm32Ve
     screenReady: false,
     stm32Version: null,
     stm32Dirty: false,
-    stm32SyncState: 'idle', // 'idle' | 'running' | 'done' | 'failed'
+    stm32SyncState: 'idle',
     stm32SyncPercent: 0,
     stm32ExplicitlyConfirmed: false,
     failureDetail: null,
   };
 
+  function makeSnapshot(status, terminal, overrides = {}) {
+    return {
+      terminal,
+      status,
+      espVersion: state.espVersion,
+      stm32Version: state.stm32Version,
+      stm32Dirty: state.stm32Dirty,
+      stm32SyncState: state.stm32SyncState,
+      stm32SyncPercent: state.stm32SyncPercent,
+      failureDetail: null,
+      ...overrides,
+    };
+  }
+
   function matchesExpectedEsp() {
-    if (!state.espVersion) return false;
-    if (!normExpectedEsp) return true;
+    if (!state.espVersion || !normExpectedEsp) return false;
     return normalizeFirmwareVersion(state.espVersion) === normExpectedEsp;
   }
 
@@ -917,8 +974,7 @@ export function createBootSyncTracker({ expectedEspVersion = '', expectedStm32Ve
   }
 
   function matchesExpectedStm32(ver) {
-    if (!ver) return false;
-    if (!normExpectedStm32) return true;
+    if (!ver || !normExpectedStm32) return false;
     return normalizeFirmwareVersion(ver) === normExpectedStm32;
   }
 
@@ -935,7 +991,6 @@ export function createBootSyncTracker({ expectedEspVersion = '', expectedStm32Ve
         state.stm32SyncState = 'running';
         state.stm32SyncPercent = Math.max(state.stm32SyncPercent, 5);
         state.stm32ExplicitlyConfirmed = false;
-        // Clear any pre-sync build info so the old STM32 version cannot block post-sync completion.
         state.stm32Version = null;
         state.stm32Dirty = false;
       }
@@ -960,8 +1015,8 @@ export function createBootSyncTracker({ expectedEspVersion = '', expectedStm32Ve
         state.stm32ExplicitlyConfirmed = true;
       }
     } else if (event.type === 'stm32_build_info') {
-      // Observed live STM32 build info; do NOT declare staged sync finished by itself because
-      // run_staged_stm32_sync() can still fail (e.g. power gate) right after printing stm32_build_info.
+      // Observed live STM32 build info; never declares staged sync finished on its own because
+      // staged sync can still fail (for example power-gate checks) right after this line.
       state.stm32Version = event.stm32Version;
       state.stm32Dirty = Boolean(event.stm32Dirty);
     } else if (event.type === 'stm32_sync_failed') {
@@ -986,11 +1041,7 @@ export function createBootSyncTracker({ expectedEspVersion = '', expectedStm32Ve
           state.stm32ExplicitlyConfirmed = false;
         }
       } else if (info.stm32SyncState === 'done') {
-        if (
-          state.stm32SyncState !== 'failed' &&
-          !info.stm32Dirty &&
-          matchesExpectedStm32(info.stm32Version)
-        ) {
+        if (state.stm32SyncState !== 'failed' && !info.stm32Dirty && matchesExpectedStm32(info.stm32Version)) {
           state.stm32SyncState = 'done';
           state.stm32SyncPercent = 100;
           state.stm32ExplicitlyConfirmed = true;
@@ -1002,90 +1053,31 @@ export function createBootSyncTracker({ expectedEspVersion = '', expectedStm32Ve
   }
 
   function evaluate({ timedOut = false } = {}) {
-    // Always evaluate failure & version mismatch first!
     if (state.stm32SyncState === 'failed') {
-      return {
-        terminal: true,
-        status: 'stm32_failed',
-        espVersion: state.espVersion,
-        stm32Version: state.stm32Version,
-        stm32Dirty: state.stm32Dirty,
-        stm32SyncState: state.stm32SyncState,
-        stm32SyncPercent: state.stm32SyncPercent,
-        failureDetail: state.failureDetail,
-      };
+      return makeSnapshot('stm32_failed', true, { failureDetail: state.failureDetail });
     }
-
     if (hasEspMismatch()) {
-      return {
-        terminal: true,
-        status: 'esp_version_mismatch',
-        espVersion: state.espVersion,
-        stm32Version: state.stm32Version,
-        stm32Dirty: state.stm32Dirty,
-        stm32SyncState: state.stm32SyncState,
-        stm32SyncPercent: state.stm32SyncPercent,
+      return makeSnapshot('esp_version_mismatch', true, {
         failureDetail: `Expected ESP32 ${expectedEspVersion}, device reported ${state.espVersion}`,
-      };
+      });
     }
-
-    // Never report complete while STM32 sync is actively running.
     if (state.stm32SyncState === 'running') {
-      return {
-        terminal: timedOut,
-        status: timedOut ? 'sync_in_progress_timeout' : 'running',
-        espVersion: state.espVersion,
-        stm32Version: state.stm32Version,
-        stm32Dirty: state.stm32Dirty,
-        stm32SyncState: state.stm32SyncState,
-        stm32SyncPercent: state.stm32SyncPercent,
-        failureDetail: null,
-      };
+      return makeSnapshot(timedOut ? 'sync_in_progress_timeout' : 'running', timedOut);
     }
 
-    // Full end-to-end success requires BOTH verified ESP32 read-back AND explicit clean STM32 confirmation.
     const stm32VersionOk = !state.stm32Version || matchesExpectedStm32(state.stm32Version);
     if (matchesExpectedEsp() && state.stm32ExplicitlyConfirmed && !state.stm32Dirty && stm32VersionOk) {
-      return {
-        terminal: true,
-        status: 'synced',
-        espVersion: state.espVersion,
-        stm32Version: state.stm32Version,
-        stm32Dirty: false,
-        stm32SyncState: 'done',
-        stm32SyncPercent: 100,
-        failureDetail: null,
-      };
+      return makeSnapshot('synced', true, { stm32Dirty: false, stm32SyncState: 'done', stm32SyncPercent: 100 });
     }
-
     if (!timedOut) {
-      return {
-        terminal: false,
-        status: 'waiting',
-        espVersion: state.espVersion,
-        stm32Version: state.stm32Version,
-        stm32Dirty: state.stm32Dirty,
-        stm32SyncState: state.stm32SyncState,
-        stm32SyncPercent: state.stm32SyncPercent,
-        failureDetail: null,
-      };
+      return makeSnapshot('waiting', false);
     }
-
-    // Timed out without explicit STM32 sync confirmation — NEVER declare full green completion.
-    return {
-      terminal: true,
-      status: matchesExpectedEsp() ? 'esp_booted_stm32_unconfirmed' : 'flash_verified_boot_unconfirmed',
-      espVersion: state.espVersion,
-      stm32Version: state.stm32Version,
-      stm32Dirty: state.stm32Dirty,
-      stm32SyncState: state.stm32SyncState,
-      stm32SyncPercent: state.stm32SyncPercent,
-      failureDetail: null,
-    };
+    return makeSnapshot(
+      matchesExpectedEsp() ? 'esp_booted_stm32_unconfirmed' : 'flash_verified_boot_unconfirmed',
+      true,
+    );
   }
 
-  // Feed an entire batch of lines before evaluating terminal status so a failure line
-  // right after a matching build-info line in the same chunk is never missed.
   function feedBatch(lines) {
     const events = [];
     for (const line of lines) {
@@ -1098,9 +1090,6 @@ export function createBootSyncTracker({ expectedEspVersion = '', expectedStm32Ve
   return { feedBatch, evaluate, getState: () => ({ ...state }) };
 }
 
-// Multi-device port selection policy:
-// - Auto-connect ONLY when there is a single unambiguous eligible authorized CH342 port.
-// - If 0 or 2+ eligible ports exist, always prompt the user via requestPort() to avoid flashing the wrong robot.
 export function decidePortConnectAction({ authorizedPorts = [], rejectedPorts = new Set(), forcePicker = false } = {}) {
   const eligible = authorizedPorts.filter(port => port && !rejectedPorts.has(port));
   if (!forcePicker && eligible.length === 1) {
@@ -1114,11 +1103,9 @@ export function decidePortConnectAction({ authorizedPorts = [], rejectedPorts = 
   };
 }
 
-// Transition flash UI state cleanly when USB disconnects mid-task so isBusy never stays stuck true.
 export function handleUsbDisconnectState({ connectionPhase, flashPhase }) {
   const wasActiveFlash = ['downloading', 'parsing', 'flashing'].includes(flashPhase);
   if (flashPhase === 'syncing') {
-    // Brief USB reset while monitoring post-flash reboot is handled by the boot monitor.
     return {
       ignore: true,
       connectionPhase,

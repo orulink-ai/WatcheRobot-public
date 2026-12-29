@@ -7,11 +7,14 @@ import {
   JOBY_RELEASES_PAGE_URL,
   OTA_0_OFFSET,
   OTA_1_OFFSET,
+  PARTITION_TABLE_OFFSET,
+  PARTITION_TABLE_READ_SIZE,
   WATCHE_SERIAL_FILTERS,
   buildFlashPlan,
-  classifyDeviceEdition,
+  classifyDeviceAcrossSlots,
   createBootSyncTracker,
   decidePortConnectAction,
+  extractAppSlotOffsets,
   formatBytes,
   handleUsbDisconnectState,
   md5Hex,
@@ -23,7 +26,7 @@ import {
 
 const props = defineProps<{ english?: boolean }>();
 
-type ConnectionPhase = 'idle' | 'probing' | 'connecting' | 'connected' | 'disconnecting';
+type ConnectionPhase = 'idle' | 'connecting' | 'connected' | 'disconnecting';
 type FlashPhase = 'idle' | 'downloading' | 'parsing' | 'flashing' | 'syncing' | 'done' | 'warning' | 'error';
 type DeviceEdition = 'unknown' | 'joby' | 'non_joby';
 
@@ -43,11 +46,17 @@ interface ReleaseEntry {
   sha256AssetName: string | null;
   sha256DirectUrl: string | null;
   sha256ProxyUrl: string | null;
-  metadataAssetName: string | null;
-  metadataProxyUrl: string | null;
 }
 
-interface DeviceInfo {
+interface DetectedDeviceState {
+  chip: string;
+  edition: DeviceEdition;
+  version: string | null;
+  projectName: string | null;
+  confirmedUnknown: boolean;
+}
+
+interface PostBootDeviceInfo {
   firmwareVersion: string | null;
   stm32Version: string | null;
   stm32Dirty: boolean;
@@ -72,7 +81,6 @@ const stm32Release = ref<ReleaseEntry | null>(null);
 // Flash options
 const factoryReset = ref(false);
 const baudrate = ref<number>(460800);
-const confirmedUnknownJobyDevice = ref(false);
 
 // Raw Web Serial handles kept outside Vue reactivity
 let serialPort: any = null;
@@ -80,6 +88,7 @@ let espTransport: any = null;
 let espLoader: any = null;
 let connectionEpoch = 0;
 let activeFlashAbortController: AbortController | null = null;
+let activeBootSyncReader: any = null;
 // Only track ports explicitly proven to be Himax / non-ESP32 during THIS session;
 // never revoke unrelated authorized CH342 devices.
 const rejectedHimaxPorts = new Set<any>();
@@ -87,11 +96,14 @@ const rejectedHimaxPorts = new Set<any>();
 const connectionPhase = ref<ConnectionPhase>('idle');
 const connectionHint = ref('');
 const connectionError = ref('');
-const detectedChip = ref('');
-const deviceEdition = ref<DeviceEdition>('unknown');
-const detectedDeviceVersion = ref<string | null>(null);
-const detectedProjectName = ref<string | null>(null);
-const deviceInfo = ref<DeviceInfo | null>(null);
+const detectedDevice = ref<DetectedDeviceState>({
+  chip: '',
+  edition: 'unknown',
+  version: null,
+  projectName: null,
+  confirmedUnknown: false,
+});
+const postBootInfo = ref<PostBootDeviceInfo | null>(null);
 const hasRejectedHimax = ref(false);
 const authorizedCh342Count = ref(0);
 
@@ -146,7 +158,7 @@ async function forgetPortQuietly(port: any) {
 }
 
 // Strictly forget ONLY ports explicitly confirmed as Himax / non-ESP32 during this session.
-async function forgetRejectedHimaxPorts(keepPort: any) {
+async function forgetRejectedHimaxPorts(keepPort?: any) {
   for (const wrongPort of rejectedHimaxPorts) {
     if (wrongPort && wrongPort !== keepPort) {
       await forgetPortQuietly(wrongPort);
@@ -158,7 +170,6 @@ async function forgetRejectedHimaxPorts(keepPort: any) {
 
 const isBusy = computed(
   () =>
-    connectionPhase.value === 'probing' ||
     connectionPhase.value === 'connecting' ||
     connectionPhase.value === 'disconnecting' ||
     flashPhase.value === 'downloading' ||
@@ -177,14 +188,14 @@ const firmwareReady = computed(() => {
 });
 
 const editionAllowedToFlash = computed(() => {
-  if (deviceEdition.value === 'joby') return true;
-  if (deviceEdition.value === 'non_joby') return false;
-  return confirmedUnknownJobyDevice.value;
+  if (detectedDevice.value.edition === 'joby') return true;
+  if (detectedDevice.value.edition === 'non_joby') return false;
+  return detectedDevice.value.confirmedUnknown;
 });
 
 const canStartFlash = computed(() => {
   if (!webSerialSupported.value || !isSecureContextOk.value) return false;
-  if (connectionPhase.value !== 'connected' || !detectedChip.value) return false;
+  if (connectionPhase.value !== 'connected' || !detectedDevice.value.chip) return false;
   if (!editionAllowedToFlash.value) return false;
   if (isBusy.value) return false;
   if (!firmwareReady.value) return false;
@@ -192,7 +203,7 @@ const canStartFlash = computed(() => {
 });
 
 const connectButtonLabel = computed(() => {
-  if (connectionPhase.value === 'probing' || connectionPhase.value === 'connecting') {
+  if (connectionPhase.value === 'connecting') {
     return connectionHint.value || t('正在识别 ESP32-S3…', 'Identifying ESP32-S3…');
   }
   if (hasRejectedHimax.value) {
@@ -300,8 +311,7 @@ async function loadReleases() {
 
 // Work around esptool-js@0.7.0 HardReset bug:
 // 1) Transport.setSignals(false, false) leaves _DTR_state=true after ClassicReset,
-// 2) HardReset.reset() never pulses RTS=true before RTS=false, so setRTS(false) asserts DTR=true (download mode)
-//    and never toggles EN, leaving ESP32-S3 stuck in the RAM stub with a black screen.
+// 2) HardReset.reset() never pulses RTS=true before RTS=false, leaving ESP32-S3 stuck in download mode.
 async function hardResetPort(port: any, transport?: any) {
   if (!port || typeof port.setSignals !== 'function') return;
   if (transport) {
@@ -326,16 +336,29 @@ async function safeCloseTransport(transport: any) {
   }
 }
 
+async function abortIfStale(epoch: number, port: any, transport: any) {
+  if (epoch === connectionEpoch) return false;
+  await hardResetPort(port, transport).catch(() => {});
+  await safeCloseTransport(transport);
+  return true;
+}
+
+function resetDetectedDevice() {
+  detectedDevice.value = {
+    chip: '',
+    edition: 'unknown',
+    version: null,
+    projectName: null,
+    confirmedUnknown: false,
+  };
+}
+
 function resetConnectionState() {
   espLoader = null;
   espTransport = null;
   serialPort = null;
-  detectedChip.value = '';
-  deviceEdition.value = 'unknown';
-  detectedDeviceVersion.value = null;
-  detectedProjectName.value = null;
-  confirmedUnknownJobyDevice.value = false;
-  deviceInfo.value = null;
+  resetDetectedDevice();
+  postBootInfo.value = null;
   connectionPhase.value = 'idle';
   connectionHint.value = '';
 }
@@ -347,12 +370,18 @@ function handlePortLost(reasonMessage: string) {
   });
   if (next.ignore) return;
 
+  const prevTransport = espTransport;
   connectionEpoch += 1;
   if (activeFlashAbortController) {
     activeFlashAbortController.abort();
     activeFlashAbortController = null;
   }
   resetConnectionState();
+
+  // Promptly close the lost transport so any in-flight writeFlash() fails fast instead of retrying.
+  if (prevTransport) {
+    void safeCloseTransport(prevTransport);
+  }
 
   if (next.shouldAbortTask) {
     flashPhase.value = 'error';
@@ -365,27 +394,41 @@ function handlePortLost(reasonMessage: string) {
   void refreshAuthorizedPortCount();
 }
 
+// Inspect on-flash partition table and ALL app slots so a stale JOBY slot cannot mask an active non-JOBY slot.
 async function inspectConnectedDeviceEdition(loader: any, transport: any) {
   if (!loader || !loader.IS_STUB || loader.secureDownloadMode) {
     return { edition: 'unknown' as DeviceEdition, version: null, projectName: null };
   }
-  for (const offset of [OTA_0_OFFSET, OTA_1_OFFSET]) {
+
+  let slotOffsets: number[] = [];
+  try {
+    const ptBytes = await loader.readFlash(PARTITION_TABLE_OFFSET, PARTITION_TABLE_READ_SIZE);
+    await transport.drainInput(30, 150).catch(() => {});
+    slotOffsets = extractAppSlotOffsets(ptBytes).slice(0, 4);
+  } catch {
+    await transport.drainInput(30, 150).catch(() => {});
+  }
+  if (slotOffsets.length === 0) {
+    slotOffsets = [OTA_0_OFFSET, OTA_1_OFFSET];
+  }
+
+  const foundDescs: any[] = [];
+  for (const offset of slotOffsets) {
     try {
       const chunk = await loader.readFlash(offset, ESP_APP_DESC_READ_SIZE);
       await transport.drainInput(30, 150).catch(() => {});
       const desc = parseEspAppDesc(chunk);
-      if (desc) {
-        return classifyDeviceEdition(desc) as {
-          edition: DeviceEdition;
-          version: string | null;
-          projectName: string | null;
-        };
-      }
+      if (desc) foundDescs.push(desc);
     } catch {
       await transport.drainInput(30, 150).catch(() => {});
     }
   }
-  return { edition: 'unknown' as DeviceEdition, version: null, projectName: null };
+
+  return classifyDeviceAcrossSlots(foundDescs) as {
+    edition: DeviceEdition;
+    version: string | null;
+    projectName: string | null;
+  };
 }
 
 async function initializeEsp32OnPort(
@@ -393,12 +436,8 @@ async function initializeEsp32OnPort(
   epoch: number,
 ): Promise<'connected' | 'not_esp32' | 'busy' | 'aborted' | 'error'> {
   serialPort = port;
-  deviceInfo.value = null;
-  detectedChip.value = '';
-  deviceEdition.value = 'unknown';
-  detectedDeviceVersion.value = null;
-  detectedProjectName.value = null;
-  confirmedUnknownJobyDevice.value = false;
+  postBootInfo.value = null;
+  resetDetectedDevice();
 
   connectionPhase.value = 'connecting';
   connectionHint.value = t('正在校验芯片与机型（ESP32-S3 / JOBY）…', 'Verifying ESP32-S3 & JOBY edition…');
@@ -416,18 +455,14 @@ async function initializeEsp32OnPort(
       terminal: {
         clean() {},
         writeLine(line: string) {
-          if (line && line.trim()) appendLog(line.trim());
+          if (epoch === connectionEpoch && line && line.trim()) appendLog(line.trim());
         },
         write() {},
       },
     });
 
     await loader.detectChip('default_reset', 3);
-    if (epoch !== connectionEpoch) {
-      await hardResetPort(port, transport).catch(() => {});
-      await safeCloseTransport(transport);
-      return 'aborted';
-    }
+    if (await abortIfStale(epoch, port, transport)) return 'aborted';
 
     const chipName = String(loader.chip?.CHIP_NAME || '');
     if (chipName !== 'ESP32-S3') {
@@ -456,26 +491,20 @@ async function initializeEsp32OnPort(
       await loader.readFlashId();
     }
 
-    if (epoch !== connectionEpoch) {
-      await hardResetPort(port, transport).catch(() => {});
-      await safeCloseTransport(transport);
-      return 'aborted';
-    }
+    if (await abortIfStale(epoch, port, transport)) return 'aborted';
 
-    // Read esp_app_desc_t directly from Flash to verify whether this device is JOBY before allowing any write.
     connectionHint.value = t('正在识别设备当前固件机型…', 'Reading installed firmware edition…');
     const editionCheck = await inspectConnectedDeviceEdition(loader, transport);
-    if (epoch !== connectionEpoch) {
-      await hardResetPort(port, transport).catch(() => {});
-      await safeCloseTransport(transport);
-      return 'aborted';
-    }
+    if (await abortIfStale(epoch, port, transport)) return 'aborted';
 
     espLoader = loader;
-    detectedChip.value = chipName;
-    deviceEdition.value = editionCheck.edition;
-    detectedDeviceVersion.value = editionCheck.version;
-    detectedProjectName.value = editionCheck.projectName;
+    detectedDevice.value = {
+      chip: chipName,
+      edition: editionCheck.edition,
+      version: editionCheck.version,
+      projectName: editionCheck.projectName,
+      confirmedUnknown: false,
+    };
     connectionPhase.value = 'connected';
     connectionHint.value = '';
     connectionError.value = '';
@@ -483,27 +512,26 @@ async function initializeEsp32OnPort(
     if (editionCheck.edition === 'joby') {
       appendLog(
         t(
-          `ESP32-S3 已连接并确认 JOBY 机型（当前固件：${editionCheck.version}，速率 ${baudrate.value} bps）。`,
-          `ESP32-S3 connected & confirmed JOBY edition (installed: ${editionCheck.version}, ${baudrate.value} bps).`,
+          `ESP32-S3 已连接并确认海外版 JOBY 机型（当前固件：${editionCheck.version}，速率 ${baudrate.value} bps）。`,
+          `ESP32-S3 connected & confirmed Global JOBY edition (installed: ${editionCheck.version}, ${baudrate.value} bps).`,
         ),
       );
     } else if (editionCheck.edition === 'non_joby') {
       appendLog(
         t(
-          `警告：检测到非 JOBY 固件（${editionCheck.projectName ?? 'WatcheRobot'} ${editionCheck.version ?? ''}），已禁止烧录。`,
-          `Blocked: detected non-JOBY firmware (${editionCheck.projectName ?? 'WatcheRobot'} ${editionCheck.version ?? ''}).`,
+          `警告：检测到非海外版 JOBY 固件（${editionCheck.projectName ?? 'WatcheRobot'} ${editionCheck.version ?? ''}），已禁止烧录。`,
+          `Blocked: detected non-Global-JOBY firmware (${editionCheck.projectName ?? 'WatcheRobot'} ${editionCheck.version ?? ''}).`,
         ),
       );
     } else {
       appendLog(
         t(
-          `ESP32-S3 已连接，但未从闪存识别到固件版本标识；需用户手动确认机型为海外版 JOBY 后方可烧录。`,
-          `ESP32-S3 connected, but installed edition could not be identified from flash; explicit user confirmation is required before flashing.`,
+          'ESP32-S3 已连接，但未从闪存识别到固件版本标识；需用户手动确认机型为海外版 JOBY 后方可烧录。',
+          'ESP32-S3 connected, but installed edition could not be identified from flash; explicit user confirmation is required before flashing.',
         ),
       );
     }
 
-    // Forget ONLY the Himax ports rejected during this session (never touch other robots).
     await forgetRejectedHimaxPorts(port);
     await refreshAuthorizedPortCount();
 
@@ -544,8 +572,6 @@ async function connectRobot(forcePicker = false) {
 
   const epoch = ++connectionEpoch;
 
-  // Multi-device safety: only auto-connect if there is a SINGLE unambiguous authorized CH342 port.
-  // If 2+ CH342 ports are authorized, always show the browser picker so the user selects the target robot.
   if (!hasRejectedHimax.value) {
     try {
       const allAuthorized: any[] = ((await (navigator as any).serial.getPorts()) || []).filter(isWatcheCh342Port);
@@ -567,7 +593,9 @@ async function connectRobot(forcePicker = false) {
           return;
         }
         if (outcome === 'not_esp32') {
-          rejectedHimaxPorts.add(decision.port);
+          // Immediately forget a stale previously-authorized Himax port before prompting again.
+          await forgetPortQuietly(decision.port);
+          await refreshAuthorizedPortCount();
         }
       } else if (decision.reason === 'multiple_ports') {
         appendLog(
@@ -586,7 +614,12 @@ async function connectRobot(forcePicker = false) {
   try {
     port = await (navigator as any).serial.requestPort({ filters: [...WATCHE_SERIAL_FILTERS] });
   } catch (err: any) {
-    if (err?.name === 'NotFoundError') return;
+    if (err?.name === 'NotFoundError') {
+      // User cancelled picker: do not leave rejected Himax ports authorized.
+      await forgetRejectedHimaxPorts();
+      await refreshAuthorizedPortCount();
+      return;
+    }
     connectionError.value = t(
       `无法打开串口选择窗口：${err?.message || err}`,
       `Unable to open the serial port picker: ${err?.message || err}`,
@@ -616,8 +649,8 @@ async function connectRobot(forcePicker = false) {
     rejectedHimaxPorts.add(port);
     hasRejectedHimax.value = true;
     connectionError.value = t(
-      '检测到该端口不是 ESP32-S3（通常为 Himax 串口），已自动拦截。请点击上方「改选另一个串口」并选择另一项；连上 ESP32-S3 后会自动清理本次误选的 Himax 授权。',
-      'That port is not ESP32-S3 (likely the Himax port) and was rejected automatically. Click "Pick the Other Port" above and select the other entry; the rejected Himax port will be forgotten once ESP32-S3 connects.',
+      '检测到该端口不是 ESP32-S3（通常为 Himax 串口），已自动拦截。请点击上方「改选另一个串口」并选择另一项；连上 ESP32-S3 或取消选择时会自动清理本次误选的 Himax 授权。',
+      'That port is not ESP32-S3 (likely the Himax port) and was rejected automatically. Click "Pick the Other Port" above and select the other entry; the rejected Himax port is forgotten once ESP32-S3 connects or selection is cancelled.',
     );
   }
 }
@@ -711,8 +744,11 @@ async function verifyAssetSha256(release: ReleaseEntry, bytes: Uint8Array, signa
   appendLog(t(`SHA-256 整包校验通过：${release.assetName}`, `SHA-256 verified: ${release.assetName}`));
 }
 
+// Opens port ONCE at 115200 baud while ESP32-S3 is still idle in RAM stub, executes ONE single
+// clean hard reset, and monitors boot + STM32 sync continuously without ever double-resetting.
 async function waitForBootAndStm32Sync(
   port: any,
+  epoch: number,
   { expectedEspVersion, expectedStm32Version }: { expectedEspVersion: string; expectedStm32Version: string },
 ) {
   const tracker = createBootSyncTracker({ expectedEspVersion, expectedStm32Version });
@@ -728,13 +764,15 @@ async function waitForBootAndStm32Sync(
   try {
     await port.open({ baudRate: 115200 });
     opened = true;
+    // Perform the ONLY hard reset after writeFlash so NVS factory-reset or UART2 STM32 sync is never interrupted.
     await hardResetPort(port);
 
-    if (!port.readable) {
+    if (epoch !== connectionEpoch || !port.readable) {
       return tracker.evaluate({ timedOut: true });
     }
 
     reader = port.readable.getReader();
+    activeBootSyncReader = reader;
     const decoder = new TextDecoder();
     let buffer = '';
     const deadlineTimer = setTimeout(() => {
@@ -742,7 +780,7 @@ async function waitForBootAndStm32Sync(
     }, deadlineMs);
 
     try {
-      while (true) {
+      while (epoch === connectionEpoch) {
         const { value, done } = await reader.read();
         if (done) break;
         if (!value) continue;
@@ -795,7 +833,7 @@ async function waitForBootAndStm32Sync(
         }
       }
 
-      if (buffer.trim()) {
+      if (epoch === connectionEpoch && buffer.trim()) {
         const { snapshot } = tracker.feedBatch([buffer]);
         if (snapshot.terminal) return snapshot;
       }
@@ -807,6 +845,9 @@ async function waitForBootAndStm32Sync(
   } catch {
     return tracker.evaluate({ timedOut: true });
   } finally {
+    if (activeBootSyncReader === reader) {
+      activeBootSyncReader = null;
+    }
     if (reader) {
       try {
         await reader.cancel();
@@ -838,7 +879,6 @@ async function startFlashing() {
   if (!canStartFlash.value || !espLoader || !espTransport || !serialPort) return;
 
   const willReset = factoryReset.value;
-
   const confirmText = willReset
     ? t(
         '确认开始烧录（海外版 JOBY 固件 + 底盘 STM32）并恢复出厂设置？这将清除机器人已保存的 Wi-Fi 与账号绑定信息，烧录期间请勿拔掉 USB 线。',
@@ -867,7 +907,6 @@ async function startFlashing() {
   try {
     const jobyMeta = jobyRelease.value;
     const stm32Meta = stm32Release.value;
-
     if (!jobyMeta) throw new Error('Missing JOBY release metadata');
     if (!stm32Meta) throw new Error('Missing STM32 release metadata');
 
@@ -880,9 +919,7 @@ async function startFlashing() {
       jobyMeta.proxyDownloadUrl,
       jobyMeta.assetSize,
       r => {
-        if (epoch === connectionEpoch) {
-          progressPercent.value = Math.max(1, Math.round(1 + r * 12));
-        }
+        if (epoch === connectionEpoch) progressPercent.value = Math.max(1, Math.round(1 + r * 12));
       },
       abortController.signal,
     );
@@ -913,9 +950,7 @@ async function startFlashing() {
       stm32Meta.proxyDownloadUrl,
       stm32Meta.assetSize,
       r => {
-        if (epoch === connectionEpoch) {
-          progressPercent.value = Math.max(progressPercent.value, Math.round(16 + r * 3));
-        }
+        if (epoch === connectionEpoch) progressPercent.value = Math.max(progressPercent.value, Math.round(16 + r * 3));
       },
       abortController.signal,
     );
@@ -924,7 +959,6 @@ async function startFlashing() {
     if (epoch !== connectionEpoch) return;
 
     const plan = buildFlashPlan({
-      mode: 'joby_and_stm32',
       jobyPackage: jobyPkg,
       stmotaBytes,
       factoryReset: willReset,
@@ -970,28 +1004,30 @@ async function startFlashing() {
     if (epoch !== connectionEpoch) return;
     appendLog(
       t(
-        'ESP32-S3 闪存写入与硬件 MD5 校验全部通过，正在硬复位并监控开机与底盘同步…',
-        'ESP32-S3 flash write & hardware MD5 verification succeeded. Rebooting to verify boot and chassis sync…',
+        'ESP32-S3 闪存写入与硬件 MD5 校验全部通过，准备切换至 115200 并执行单次硬复位…',
+        'ESP32-S3 flash write & hardware MD5 verification succeeded. Reopening at 115200 for single hard reset…',
       ),
     );
 
-    await hardResetPort(port, transport).catch(() => {});
+    // Keep ESP32-S3 idle in RAM stub while closing 460800 transport, then perform ONE hard reset at 115200.
     await safeCloseTransport(transport);
+    if (epoch !== connectionEpoch) return;
 
     espLoader = null;
     espTransport = null;
-    detectedChip.value = '';
+    resetDetectedDevice();
     connectionPhase.value = 'idle';
 
     flashPhase.value = 'syncing';
-    const syncResult = await waitForBootAndStm32Sync(port, {
+    const syncResult = await waitForBootAndStm32Sync(port, epoch, {
       expectedEspVersion: jobyPkg.metadata.version,
       expectedStm32Version: stm32Meta.version,
     });
+    if (epoch !== connectionEpoch) return;
     serialPort = null;
 
     if (syncResult.espVersion || syncResult.stm32Version) {
-      deviceInfo.value = {
+      postBootInfo.value = {
         firmwareVersion: syncResult.espVersion,
         stm32Version: syncResult.stm32Version,
         stm32Dirty: Boolean(syncResult.stm32Dirty),
@@ -1049,8 +1085,8 @@ async function startFlashing() {
       flashPhase.value = 'warning';
       statusHeadline.value = t('闪存写入与 MD5 校验已通过，但未回读到开机与底盘同步确认', 'Flash write & MD5 verified, but boot & chassis sync could not be confirmed');
       statusDetail.value = t(
-        '请暂时不要立即断电，保持机器放在底座上观察屏幕约 10~15 秒，确认机器人正常亮屏并完成底盘同步。',
-        'Do not power off immediately. Keep the robot on its base for 10–15s and confirm the screen turns on and completes chassis sync.',
+        '请暂时不要立即断电，保持机器放在底座上观察屏幕约 10~15 秒；如屏幕未亮，拔插一次 USB 线即可正常开机。',
+        'Do not power off immediately. Keep the robot on its base for 10–15s; if the screen stays off, unplug and replug USB to boot cleanly.',
       );
     }
   } catch (err: any) {
@@ -1093,18 +1129,30 @@ function onSerialDisconnect(event: any) {
   void refreshAuthorizedPortCount();
 }
 
+function onPageHide() {
+  for (const wrongPort of rejectedHimaxPorts) {
+    void forgetPortQuietly(wrongPort);
+  }
+  rejectedHimaxPorts.clear();
+}
+
 onMounted(() => {
   mounted.value = true;
   if (typeof window !== 'undefined') {
     isSecureContextOk.value = Boolean(window.isSecureContext);
     webSerialSupported.value = typeof navigator !== 'undefined' && 'serial' in navigator;
     (navigator as any).serial?.addEventListener?.('disconnect', onSerialDisconnect);
+    window.addEventListener('pagehide', onPageHide);
     void refreshAuthorizedPortCount();
   }
   void loadReleases();
 });
 
 onBeforeUnmount(() => {
+  connectionEpoch += 1;
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('pagehide', onPageHide);
+  }
   if (typeof navigator !== 'undefined') {
     (navigator as any).serial?.removeEventListener?.('disconnect', onSerialDisconnect);
   }
@@ -1112,10 +1160,11 @@ onBeforeUnmount(() => {
     activeFlashAbortController.abort();
     activeFlashAbortController = null;
   }
-  for (const wrongPort of rejectedHimaxPorts) {
-    void forgetPortQuietly(wrongPort);
+  if (activeBootSyncReader) {
+    void activeBootSyncReader.cancel().catch(() => {});
+    activeBootSyncReader = null;
   }
-  rejectedHimaxPorts.clear();
+  onPageHide();
   if (espTransport) {
     void disconnectPort(true);
   }
@@ -1216,8 +1265,8 @@ onBeforeUnmount(() => {
         >
           {{
             connectionPhase === 'connected'
-              ? t(`已连接 · ${detectedChip}`, `Connected · ${detectedChip}`)
-              : connectionPhase === 'probing' || connectionPhase === 'connecting'
+              ? t(`已连接 · ${detectedDevice.chip}`, `Connected · ${detectedDevice.chip}`)
+              : connectionPhase === 'connecting'
                 ? t('正在识别…', 'Identifying…')
                 : t('未连接', 'Not connected')
           }}
@@ -1275,41 +1324,41 @@ onBeforeUnmount(() => {
 
       <!-- Connected device edition verification feedback -->
       <div v-if="connectionPhase === 'connected'" class="jf-edition-area">
-        <div v-if="deviceEdition === 'joby'" class="jf-device-pills">
+        <div v-if="detectedDevice.edition === 'joby'" class="jf-device-pills">
           <span class="jf-info-chip jf-chip-ok">
             {{ t('已确认机型', 'Verified edition') }}:
             <strong>{{ t('海外版 JOBY', 'Global JOBY') }}</strong>
           </span>
-          <span v-if="detectedDeviceVersion" class="jf-info-chip">
+          <span v-if="detectedDevice.version" class="jf-info-chip">
             {{ t('当前头部固件', 'Installed ESP32') }}:
-            <strong>{{ detectedDeviceVersion }}</strong>
+            <strong>{{ detectedDevice.version }}</strong>
           </span>
         </div>
 
-        <div v-else-if="deviceEdition === 'non_joby'" class="jf-banner jf-banner-err" role="alert">
+        <div v-else-if="detectedDevice.edition === 'non_joby'" class="jf-banner jf-banner-err" role="alert">
           <strong>{{ t('机型不匹配：已禁止烧录海外版 JOBY 固件', 'Edition mismatch: flashing Global JOBY firmware is blocked') }}</strong>
           <p>
             {{
               t(
-                `检测到当前设备运行的是非 JOBY 固件（${detectedProjectName || 'WatcheRobot'} ${detectedDeviceVersion || ''}）。普通版与国内版机器不可混刷海外版 JOBY 固件，请点击「断开并重启设备」。`,
-                `This device is running non-JOBY firmware (${detectedProjectName || 'WatcheRobot'} ${detectedDeviceVersion || ''}). Standard/China editions must not be flashed with Global JOBY firmware. Click "Disconnect & Reboot".`,
+                `检测到当前设备运行的是非海外版 JOBY 固件（${detectedDevice.projectName || 'WatcheRobot'} ${detectedDevice.version || ''}）。普通版与国内版机器不可混刷海外版 JOBY 固件，请点击「断开并重启设备」。`,
+                `This device contains non-Global-JOBY firmware (${detectedDevice.projectName || 'WatcheRobot'} ${detectedDevice.version || ''}). Standard and Mainland China robots must not be flashed with Global JOBY firmware. Click "Disconnect & Reboot".`,
               )
             }}
           </p>
         </div>
 
         <div v-else class="jf-banner jf-banner-warn" role="alert">
-          <strong>{{ t('未能自动确认设备为 JOBY 机型', 'Could not automatically verify that this robot is a JOBY edition') }}</strong>
+          <strong>{{ t('未能自动确认设备为海外版 JOBY 机型', 'Could not automatically verify that this robot is a Global JOBY edition') }}</strong>
           <p>
             {{
               t(
-                '未从设备闪存读取到 JOBY 固件版本标识（可能是空片、受损或第三方固件）。向普通版或国内版设备混刷海外版 JOBY 固件会导致账号与功能异常，请在确认实体机型后再勾选继续。',
-                'No JOBY firmware descriptor was detected in flash (blank, corrupted, or third-party firmware). Cross-flashing onto a Standard or Mainland China robot will break features and account services. Confirm your hardware before proceeding.',
+                '未从设备闪存读取到海外版 JOBY 固件版本标识（可能是空片、受损或第三方固件）。向普通版或国内版设备混刷海外版 JOBY 固件会导致账号与功能异常，请在确认实体机型后再勾选继续。',
+                'No Global JOBY firmware descriptor was detected in flash (blank, corrupted, or third-party firmware). Cross-flashing onto a Standard or Mainland China robot will break features and account services. Confirm your hardware before proceeding.',
               )
             }}
           </p>
           <label class="jf-confirm-edition">
-            <input v-model="confirmedUnknownJobyDevice" type="checkbox" :disabled="isBusy" />
+            <input v-model="detectedDevice.confirmedUnknown" type="checkbox" :disabled="isBusy" />
             <span>
               {{
                 t(
@@ -1322,16 +1371,16 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div v-if="deviceInfo && connectionPhase !== 'connected'" class="jf-device-pills">
-        <span v-if="deviceInfo.firmwareVersion" class="jf-info-chip">
+      <div v-if="postBootInfo && connectionPhase !== 'connected'" class="jf-device-pills">
+        <span v-if="postBootInfo.firmwareVersion" class="jf-info-chip">
           {{ t('实测回读头部固件', 'Verified ESP32') }}:
-          <strong>{{ deviceInfo.firmwareVersion }}</strong>
+          <strong>{{ postBootInfo.firmwareVersion }}</strong>
         </span>
-        <span v-if="deviceInfo.stm32Version" class="jf-info-chip">
+        <span v-if="postBootInfo.stm32Version" class="jf-info-chip">
           {{ t('实测回读底盘 STM32', 'Verified STM32') }}:
           <strong>
-            {{ deviceInfo.stm32Version }}
-            <template v-if="deviceInfo.stm32Dirty">({{ t('非干净版', 'dirty') }})</template>
+            {{ postBootInfo.stm32Version }}
+            <template v-if="postBootInfo.stm32Dirty">({{ t('非干净版', 'dirty') }})</template>
           </strong>
         </span>
       </div>
@@ -1381,7 +1430,10 @@ onBeforeUnmount(() => {
         <span v-if="connectionPhase !== 'connected' && flashPhase === 'idle'" class="jf-meta">
           {{ t('请先在第 2 步连接 ESP32-S3 串口', 'Connect the ESP32-S3 port in Step 2 first') }}
         </span>
-        <span v-else-if="connectionPhase === 'connected' && deviceEdition === 'unknown' && !confirmedUnknownJobyDevice" class="jf-meta">
+        <span
+          v-else-if="connectionPhase === 'connected' && detectedDevice.edition === 'unknown' && !detectedDevice.confirmedUnknown"
+          class="jf-meta"
+        >
           {{ t('请先在第 2 步勾选确认设备为海外版 JOBY', 'Confirm JOBY hardware in Step 2 first') }}
         </span>
       </div>

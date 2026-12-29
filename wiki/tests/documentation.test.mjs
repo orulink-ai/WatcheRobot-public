@@ -526,21 +526,37 @@ test('JOBY Support web flasher page is bilingual, linked from Support and contri
   assert.doesNotMatch(flasher, /after\(['"]hard_reset['"]\)/);
   assert.doesNotMatch(flasher, /最小.*COM|COM.*最小|lowest COM/i);
   assert.doesNotMatch(flasher, /forgetNonEsp32AuthorizedPorts/);
+  assert.doesNotMatch(flasher, /'probing'/);
   assert.match(flasher, /hardResetPort/);
   assert.match(flasher, /inspectConnectedDeviceEdition/);
-  assert.match(flasher, /confirmedUnknownJobyDevice/);
+  assert.match(flasher, /confirmedUnknown/);
   assert.match(flasher, /AbortController/);
   assert.match(flasher, /createBootSyncTracker/);
   assert.match(flasher, /decidePortConnectAction/);
   assert.match(flasher, /forgetRejectedHimaxPorts/);
+  assert.match(flasher, /pagehide/);
   assert.match(flasher, /serial\.getPorts/);
   assert.match(flasher, /\.forget\(/);
 
-  // Primary Nginx snippet in wiki/README.md must not reference an undefined proxy_cache zone.
+  // Verify flashing guides cross-link to JOBY Support.
+  for (const path of ['docs/flashing_zh.md', 'docs/flashing.md']) {
+    const guide = await read(path);
+    assert.match(guide, /joby-support\.md/, `${path} should cross-link to joby-support.md`);
+  }
+
+  // Primary Nginx snippet in wiki/README.md must verify upstream TLS, strip client Cookie/Auth,
+  // split joby/stm32 locations, and not reference an undefined proxy_cache zone.
   const readme = await read('wiki/README.md');
-  const firstNginxBlock = readme.split('## JOBY 在线烧录同源代理')[1]?.split('```nginx')[1]?.split('```')[0] ?? '';
+  const nginxSection = readme.split('## JOBY 在线烧录同源代理')[1] ?? '';
+  const firstNginxBlock = nginxSection.split('```nginx')[1]?.split('```')[0] ?? '';
   assert.match(firstNginxBlock, /location = \/api\/joby-firmware\/releases/);
+  assert.match(firstNginxBlock, /proxy_ssl_verify on;/);
+  assert.match(firstNginxBlock, /proxy_set_header Cookie "";/);
+  assert.match(firstNginxBlock, /proxy_set_header Authorization "";/);
+  assert.match(firstNginxBlock, /error_page 301 302 307 308 = @joby_github_redirect;/);
   assert.doesNotMatch(firstNginxBlock, /proxy_cache\s+joby_fw/);
+  assert.doesNotMatch(firstNginxBlock, /release-metadata\.json/);
+  assert.match(nginxSection, /proxy_cache_key "\$scheme\$proxy_host\$uri";/);
 });
 
 test('generated pages keep internal page and asset links resolvable in both languages', async () => {

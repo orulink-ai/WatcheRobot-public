@@ -18,7 +18,7 @@ See [parts and assembly](../hardware/pcb/spares.md). An already-working robot do
 4. Keep power and data connected until an explicit success result and restart. If it does not boot, press RESET only after writing finishes; do not unplug merely because progress reaches 100%.
 5. Perform the [first-run check](action-test.md).
 
-The web tool writes ESP32 only, not STM32, Himax, or SD resources; it cannot replace a first full installation. Official packages overwrite their target partitions, and full-chip erase clears other device data too. Back up needed content first. Initialization failure alone does not prove firmware incompatibility: check port ownership, cable, drivers, and permissions.
+The web tool writes ESP32 only, not STM32, Himax, or SD resources; it cannot replace a first full installation. For the Overseas (Global) JOBY edition, use [JOBY Support](../wiki/guides/en/products/watcherobot/joby-support.md) to flash both head ESP32-S3 and chassis STM32 together in Chrome or Edge. Official packages overwrite their target partitions, and full-chip erase clears other device data too. Back up needed content first. Initialization failure alone does not prove firmware incompatibility: check port ownership, cable, drivers, and permissions.
 
 ## Full Flashing: STM32, Head Firmware, and SD Resources {#full}
 
