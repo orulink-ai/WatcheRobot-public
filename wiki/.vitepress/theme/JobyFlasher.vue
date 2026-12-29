@@ -1151,8 +1151,8 @@ onBeforeUnmount(() => {
       <p class="jf-desc">
         {{
           t(
-            '用 USB-C 数据线直连机器人头部并关闭 Watcher Desktop。由于机器人共用双通道 USB 芯片且浏览器弹窗按安全规则会列出两个同名「USB Dual_Serial」，首次授权任选其一即可：选到 Himax 串口会自动拦截并标记，改选另一个就能锁定 ESP32-S3；连接成功后会自动清除 Himax 记录，下次直接自动连。',
-            'Connect the robot head via USB-C and close Watcher Desktop. Because both channels share one USB bridge chip, Chrome initially lists two "USB Dual_Serial" ports. Pick either one: if it is Himax, this page rejects it automatically so you can pick the other; once ESP32-S3 locks on, the Himax port is forgotten and future visits auto-connect directly.',
+            '用 USB-C 数据线直连机器人头部并关闭 Watcher Desktop。弹窗里如果显示了多个串口，一般优先选择带「SERIAL-B」或 COM 端口号最小的那个；如果两个都只显示「USB Dual_Serial」，先任选一个即可，选到 Himax 会自动拦截并提醒改选另一个，连上 ESP32-S3 后会自动记住并清除 Himax 记录。',
+            'Connect the robot head via USB-C and close Watcher Desktop. When multiple serial ports appear in the browser popup, usually pick the one labeled "SERIAL-B" or with the lowest COM port number. If both only show "USB Dual_Serial", pick either one—Himax is rejected automatically so you can choose the other, and once ESP32-S3 connects it is remembered for future visits.',
           )
         }}
       </p>

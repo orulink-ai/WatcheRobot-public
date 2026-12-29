@@ -18,10 +18,10 @@ This page provides a browser-based USB firmware updater specifically for the **O
 
 ## USB serial port detection {#ports}
 
-The robot head shares a single dual-channel USB-UART bridge chip (CH342) between ESP32-S3 and the Himax camera coprocessor. Browser Web Serial security rules cannot hide one sub-interface of the same USB chip before you grant permission, so Chrome initially displays two **`USB Dual_Serial`** entries (or `SERIAL-A` / `SERIAL-B` depending on your driver):
+The robot head shares a single dual-channel USB-UART bridge chip (CH342) between ESP32-S3 and the Himax camera coprocessor, so the browser chooser typically lists two serial ports:
 
-- **If `SERIAL-A` / `SERIAL-B` are shown**: pick **`SERIAL-B`** (ESP32-S3).
-- **If both are labeled `USB Dual_Serial`**: pick either one. If it turns out to be Himax, this page rejects it automatically within ~3 seconds without writing anything; click the button again and choose the other entry (the one not labeled **Paired**).
+- **When port numbers or A/B labels are shown**: usually pick **`SERIAL-B`** or the **lowest COM port number** (ESP32-S3).
+- **When both only say `USB Dual_Serial`**: pick either one. If it turns out to be Himax, this page rejects it automatically within ~3 seconds without writing anything; click the button again and choose the other entry (the one not labeled **Paired**).
 - **Automatic ESP32-S3 lock-in**: as soon as ESP32-S3 connects, this page automatically forgets any rejected Himax port so future visits auto-connect straight to ESP32-S3 without reopening the chooser.
 
 ## Chassis STM32 sync notes {#stm32}
