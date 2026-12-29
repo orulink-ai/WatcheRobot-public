@@ -78,12 +78,9 @@ Linux systemd 直接调用 Python 核心，无需安装 Node.js 构建环境。
 
 ## JOBY 在线烧录同源代理（Nginx 可选配置）
 
-`/products/watcherobot/joby-support` 网页烧录工具会通过同源路径 `/api/joby-firmware/...` 从 GitHub 公开仓库读取最新海外版 JOBY 与底盘 STM32 固件。本地 `npm run docs:dev` 已自带同源开发代理；线上 AWS 静态站点启用「网页内一键直下并烧录」（跳过浏览器跨域限制与 GitHub 匿名限流）时，在 `wiki.orulink.ai` 的 Nginx `server` 块内加入以下只读白名单代理配置：
+`/products/watcherobot/joby-support` 网页烧录工具会通过同源路径 `/api/joby-firmware/...` 从 GitHub 公开仓库读取最新海外版 JOBY 与底盘 STM32 固件。本地 `npm run docs:dev` 已自带同源开发代理；线上 AWS 静态站点启用「网页内一键直下并烧录」（跳过浏览器跨域限制）时，可直接将以下**无缓存依赖**的只读白名单配置放入 `wiki.orulink.ai` 的 Nginx `server` 块中：
 
 ```nginx
-# http 块内定义缓存区（可选但强烈建议，5 分钟缓存发布列表 + 1 小时缓存固件包）：
-# proxy_cache_path /var/cache/nginx/joby_firmware levels=1:2 keys_zone=joby_fw:10m max_size=512m inactive=6h use_temp_path=off;
-
 location = /api/joby-firmware/releases {
     limit_except GET HEAD { deny all; }
     proxy_ssl_server_name on;
@@ -91,8 +88,6 @@ location = /api/joby-firmware/releases {
     proxy_set_header User-Agent "watcherobot-wiki-joby-proxy/1.0";
     proxy_set_header Accept "application/vnd.github+json";
     proxy_pass https://api.github.com/repos/orulink-ai/WatcheRobot-firmware-releases/releases?per_page=100;
-    proxy_cache joby_fw;
-    proxy_cache_valid 200 5m;
 }
 
 location ~ ^/api/joby-firmware/download/((?:joby|stm32)-v[0-9]+\.[0-9]+\.[0-9]+)/(watcherobot-xiaozhi-joby-v[0-9]+\.[0-9]+\.[0-9]+-esp32s3\.zip|watcherobot-stm32-v[0-9]+\.[0-9]+\.[0-9]+\.stmota\.bin|SHA256SUMS\.txt|release-metadata\.json)$ {
@@ -104,8 +99,6 @@ location ~ ^/api/joby-firmware/download/((?:joby|stm32)-v[0-9]+\.[0-9]+\.[0-9]+)
     proxy_pass https://github.com/orulink-ai/WatcheRobot-firmware-releases/releases/download/$1/$2;
     proxy_intercept_errors on;
     error_page 301 302 307 = @joby_github_redirect;
-    proxy_cache joby_fw;
-    proxy_cache_valid 200 1h;
 }
 
 location @joby_github_redirect {
@@ -119,7 +112,26 @@ location @joby_github_redirect {
     proxy_set_header User-Agent "watcherobot-wiki-joby-proxy/1.0";
     proxy_hide_header Set-Cookie;
     proxy_pass $saved_redirect_location;
-    proxy_cache joby_fw;
-    proxy_cache_valid 200 1h;
 }
+```
+
+如需同时启用缓存以规避 GitHub API 匿名限流，**必须先在 `http` 块中定义缓存区**（并确保缓存目录存在且 Nginx 工作进程可写），再向上述三个 `location` 块补入 `proxy_cache joby_fw;` 和 `proxy_cache_valid`：
+
+```nginx
+# 1) 放在 http {} 块内：
+proxy_cache_path /var/cache/nginx/joby_firmware levels=1:2 keys_zone=joby_fw:10m max_size=512m inactive=6h use_temp_path=off;
+
+# 2) 在 releases 的 location 块补加：
+#    proxy_cache joby_fw;
+#    proxy_cache_valid 200 5m;
+# 3) 在 download 与 @joby_github_redirect 块补加：
+#    proxy_cache joby_fw;
+#    proxy_cache_valid 200 1h;
+```
+
+修改后使用以下命令校验语法、重载配置并实测返回状态：
+
+```bash
+sudo nginx -t && sudo nginx -s reload
+curl -fsSI https://wiki.orulink.ai/api/joby-firmware/releases
 ```

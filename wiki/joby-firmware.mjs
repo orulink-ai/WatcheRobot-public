@@ -1,4 +1,5 @@
-// Pure JOBY (Global) firmware release discovery, validation, flashing plan, and WRSD/2 helpers.
+// Pure JOBY (Global) firmware release discovery, validation, flashing plan, device edition check,
+// and post-boot STM32 sync state machine.
 // Zero DOM or Node-only dependencies so it runs identically in browsers, VitePress SSR/dev, and Node tests.
 
 export const JOBY_GITHUB_REPO = 'orulink-ai/WatcheRobot-firmware-releases';
@@ -12,6 +13,13 @@ export const WATCHE_SERIAL_FILTERS = Object.freeze([
 ]);
 
 export const FLASH_SIZE_BYTES = 32 * 1024 * 1024;
+export const PARTITION_TABLE_OFFSET = 0x8000;
+export const OTA_0_OFFSET = 0x20000;
+export const OTA_1_OFFSET = 0x520000;
+export const ESP_APP_DESC_MAGIC = 0xabcd5432;
+export const ESP_APP_DESC_IMAGE_OFFSET = 0x20;
+export const ESP_APP_DESC_READ_SIZE = 0x120; // 288 bytes covers image header + full esp_app_desc_t
+
 export const STMOTA_PARTITION_OFFSET = 0x1570000;
 export const STMOTA_PARTITION_SIZE = 0x20000;
 export const STMOTA_MAGIC = 'WSTMSTG1';
@@ -40,6 +48,7 @@ const ALLOWED_FLASH_MODES = new Set(['dio', 'qio', 'dout', 'qout', 'keep']);
 const ALLOWED_FLASH_FREQS = new Set(['80m', '40m', '26m', '20m', 'keep']);
 const ALLOWED_FLASH_SIZES = new Set(['32MB', '16MB', '8MB', '4MB', '2MB', 'detect', 'keep']);
 const PLAIN_SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)$/;
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/i;
 
 const textDecoder = new TextDecoder('utf-8');
 const textEncoder = new TextEncoder();
@@ -85,6 +94,11 @@ export function parseSemver(value) {
   const match = trimmed.match(/(?:^(?:joby|stm32)-)?v?(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?$/i);
   if (!match) return null;
   return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+export function normalizeFirmwareVersion(value) {
+  if (typeof value !== 'string') return '';
+  return value.trim().replace(/^[vV]+/, '').toLowerCase();
 }
 
 export function compareSemver(a, b) {
@@ -210,6 +224,32 @@ export async function sha256Hex(bytes) {
   return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
 }
 
+// Mandatory release asset SHA-256 verification: missing SHA256SUMS.txt or missing entry is a hard error.
+export async function verifyReleaseAssetIntegrity({ assetName, sha256SumsText, bytes }) {
+  if (typeof sha256SumsText !== 'string' || !sha256SumsText.trim()) {
+    throw new JobyFirmwareError(
+      'MISSING_SHA256SUMS',
+      `Release is missing mandatory SHA256SUMS.txt for ${assetName}; aborting flash.`,
+    );
+  }
+  const sums = parseSha256Sums(sha256SumsText);
+  const expected = lookupSha256(sums, assetName);
+  if (!expected) {
+    throw new JobyFirmwareError(
+      'MISSING_ASSET_SHA256',
+      `SHA256SUMS.txt does not contain an entry for ${assetName}; aborting flash.`,
+    );
+  }
+  const actual = await sha256Hex(bytes);
+  if (actual !== expected) {
+    throw new JobyFirmwareError(
+      'ASSET_SHA256_MISMATCH',
+      `SHA-256 mismatch for ${assetName} (expected ${expected.slice(0, 12)}..., got ${actual.slice(0, 12)}...).`,
+    );
+  }
+  return actual;
+}
+
 // Standard IEEE 802.3 CRC-32 matching Python zlib.crc32 & ESP-IDF esp_rom_crc32_le.
 const CRC32_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -326,6 +366,52 @@ export function parseFlashArgs(text) {
   return result;
 }
 
+// Parse ESP-IDF esp_app_desc_t directly from an OTA app image header (at +0x20 or +0x00).
+function readCString(bytes, start, maxLen) {
+  let end = start;
+  const limit = Math.min(bytes.length, start + maxLen);
+  while (end < limit && bytes[end] !== 0) end += 1;
+  return textDecoder.decode(bytes.subarray(start, end)).trim();
+}
+
+export function parseEspAppDesc(bytes) {
+  const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  for (const base of [ESP_APP_DESC_IMAGE_OFFSET, 0]) {
+    if (base + 144 > data.length) continue;
+    const magic = view.getUint32(base, true);
+    if (magic !== ESP_APP_DESC_MAGIC) continue;
+    const version = readCString(data, base + 16, 32);
+    const projectName = readCString(data, base + 48, 32);
+    const idfVersion = readCString(data, base + 112, 32);
+    if (!version && !projectName) continue;
+    return { version, projectName, idfVersion };
+  }
+  return null;
+}
+
+// Classify connected device firmware from esp_app_desc_t before writing Flash.
+export function classifyDeviceEdition(appDesc) {
+  if (!appDesc || (!appDesc.version && !appDesc.projectName)) {
+    return { edition: 'unknown', version: null, projectName: null };
+  }
+  const version = String(appDesc.version || '').trim() || null;
+  const projectName = String(appDesc.projectName || '').trim() || null;
+  const isJoby =
+    (version && /-joby\b/i.test(version)) ||
+    (projectName && /\bjoby\b/i.test(projectName));
+  if (isJoby) {
+    return { edition: 'joby', version, projectName };
+  }
+  const looksLikeWatcherApp =
+    Boolean(projectName && /watcher|xiaozhi|joyinside/i.test(projectName)) ||
+    Boolean(version && /^v?\d+\.\d+\.\d+/i.test(version));
+  if (looksLikeWatcherApp) {
+    return { edition: 'non_joby', version, projectName };
+  }
+  return { edition: 'unknown', version, projectName };
+}
+
 export function parsePartitionTable(bytes) {
   const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   const partitions = [];
@@ -349,25 +435,53 @@ export function parsePartitionTable(bytes) {
   return partitions;
 }
 
-export function resolveFactoryResetMarkerOffset(segments) {
-  if (Array.isArray(segments)) {
-    for (const seg of segments) {
-      if (seg?.offset !== 0x8000 || !seg?.data) continue;
-      for (const part of parsePartitionTable(seg.data)) {
-        if (
-          part.type === 1 &&
-          part.subtype === 0x42 &&
-          part.label === 'stmota' &&
-          part.size >= FACTORY_RESET_MARKER_MIN_PARTITION_SIZE &&
-          part.size % FACTORY_RESET_MARKER_SECTOR_SIZE === 0 &&
-          part.offset + part.size <= FLASH_SIZE_BYTES
-        ) {
-          return part.offset + part.size - FACTORY_RESET_MARKER_SECTOR_SIZE;
-        }
-      }
-    }
+// Resolve and validate the single stmota partition from the package's partition-table.bin (0x8000).
+// Both staged .stmota.bin and optional factory-reset marker share this exact validated partition.
+export function resolveStmotaPartition(segments, flashSizeLimit = FLASH_SIZE_BYTES) {
+  const partSeg = Array.isArray(segments)
+    ? segments.find(seg => seg?.offset === PARTITION_TABLE_OFFSET && seg?.data)
+    : null;
+  if (!partSeg) {
+    throw new JobyFirmwareError(
+      'MISSING_PARTITION_TABLE',
+      'Firmware package is missing partition-table.bin at 0x8000.',
+    );
   }
-  return FACTORY_RESET_MARKER_DEFAULT_OFFSET;
+  const matches = parsePartitionTable(partSeg.data).filter(
+    part => part.type === 1 && part.subtype === 0x42 && part.label === 'stmota',
+  );
+  if (matches.length !== 1) {
+    throw new JobyFirmwareError(
+      'MISSING_STMOTA_PARTITION',
+      `Partition table must define exactly one stmota partition (found ${matches.length}).`,
+    );
+  }
+  const part = matches[0];
+  if (
+    part.offset <= 0 ||
+    part.offset % FACTORY_RESET_MARKER_SECTOR_SIZE !== 0 ||
+    part.size < FACTORY_RESET_MARKER_MIN_PARTITION_SIZE ||
+    part.size % FACTORY_RESET_MARKER_SECTOR_SIZE !== 0 ||
+    part.offset + part.size > flashSizeLimit
+  ) {
+    throw new JobyFirmwareError(
+      'INVALID_STMOTA_PARTITION',
+      `Invalid stmota partition bounds (offset=0x${part.offset.toString(16)}, size=0x${part.size.toString(16)}).`,
+    );
+  }
+  return {
+    offset: part.offset,
+    size: part.size,
+    factoryResetMarkerOffset: part.offset + part.size - FACTORY_RESET_MARKER_SECTOR_SIZE,
+  };
+}
+
+export function resolveFactoryResetMarkerOffset(segments) {
+  try {
+    return resolveStmotaPartition(segments).factoryResetMarkerOffset;
+  } catch {
+    return FACTORY_RESET_MARKER_DEFAULT_OFFSET;
+  }
 }
 
 export function buildFactoryResetMarkerSector() {
@@ -487,17 +601,23 @@ export async function parseJobyFirmwareZip(zipBytes, unzipFn) {
     if (offset + data.length > flashSizeLimit) {
       throw new JobyFirmwareError('SEGMENT_OUT_OF_RANGE', `Segment ${relPath} exceeds 32 MB flash size.`);
     }
-    if (typeof item.sha256 === 'string' && item.sha256.trim()) {
-      const actualSha = await sha256Hex(data);
-      if (actualSha !== item.sha256.trim().toLowerCase()) {
-        throw new JobyFirmwareError('SEGMENT_SHA256_MISMATCH', `Segment ${relPath} SHA-256 verification failed.`);
-      }
+    // Mandatory per-segment SHA-256 verification.
+    const declaredSha = typeof item.sha256 === 'string' ? item.sha256.trim().toLowerCase() : '';
+    if (!SHA256_HEX_RE.test(declaredSha)) {
+      throw new JobyFirmwareError(
+        'MISSING_SEGMENT_SHA256',
+        `Segment ${relPath} is missing a valid SHA-256 checksum in firmware.json.`,
+      );
+    }
+    const actualSha = await sha256Hex(data);
+    if (actualSha !== declaredSha) {
+      throw new JobyFirmwareError('SEGMENT_SHA256_MISMATCH', `Segment ${relPath} SHA-256 verification failed.`);
     }
     segments.push({
       offset,
       path: relPath,
       size: data.length,
-      sha256: typeof item.sha256 === 'string' ? item.sha256.trim().toLowerCase() : null,
+      sha256: declaredSha,
       data,
     });
   }
@@ -511,9 +631,9 @@ export async function parseJobyFirmwareZip(zipBytes, unzipFn) {
     }
   }
 
+  const stmotaPartition = resolveStmotaPartition(segments, flashSizeLimit);
   const flashArgsText = entries['flash_args.txt'] ? textDecoder.decode(entries['flash_args.txt']) : '';
   const flashOptions = parseFlashArgs(flashArgsText);
-  const factoryResetMarkerOffset = resolveFactoryResetMarkerOffset(segments);
 
   return {
     metadata: {
@@ -525,7 +645,8 @@ export async function parseJobyFirmwareZip(zipBytes, unzipFn) {
     },
     flashOptions,
     segments,
-    factoryResetMarkerOffset,
+    stmotaPartition,
+    factoryResetMarkerOffset: stmotaPartition.factoryResetMarkerOffset,
     totalBytes: segments.reduce((sum, seg) => sum + seg.size, 0),
   };
 }
@@ -553,9 +674,13 @@ export function buildFlashPlan({ mode, jobyPackage = null, stmotaBytes = null, f
     if (!jobyPackage || !Array.isArray(jobyPackage.segments) || jobyPackage.segments.length === 0) {
       throw new JobyFirmwareError('MISSING_JOBY_PACKAGE', 'JOBY firmware package (.zip) is required.');
     }
+    const flashSizeLimit = Number(jobyPackage.metadata?.flashSize || FLASH_SIZE_BYTES);
+    // Always derive both stmota staging address AND reset marker from the same validated partition table!
+    const stmotaPartition = resolveStmotaPartition(jobyPackage.segments, flashSizeLimit);
     flashMode = jobyPackage.flashOptions?.flashMode || 'dio';
     flashFreq = jobyPackage.flashOptions?.flashFreq || '80m';
     flashSize = jobyPackage.flashOptions?.flashSize || '32MB';
+
     for (const seg of jobyPackage.segments) {
       entries.push({ address: seg.offset, data: seg.data, label: seg.path });
     }
@@ -565,13 +690,21 @@ export function buildFlashPlan({ mode, jobyPackage = null, stmotaBytes = null, f
       }
       const stmBytes = stmotaBytes instanceof Uint8Array ? stmotaBytes : new Uint8Array(stmotaBytes);
       validateStmotaBytes(stmBytes);
-      entries.push({ address: STMOTA_PARTITION_OFFSET, data: stmBytes, label: 'stm32-staged.stmota.bin' });
+      const maxAllowed = factoryReset
+        ? stmotaPartition.size - FACTORY_RESET_MARKER_SECTOR_SIZE
+        : stmotaPartition.size;
+      if (stmBytes.length > maxAllowed) {
+        throw new JobyFirmwareError(
+          'STMOTA_PARTITION_TOO_SMALL',
+          `STM32 package (${stmBytes.length} B) does not fit in stmota partition (${maxAllowed} B available).`,
+        );
+      }
+      entries.push({ address: stmotaPartition.offset, data: stmBytes, label: 'stm32-staged.stmota.bin' });
       includesStm32 = true;
     }
     if (factoryReset) {
-      const markerOffset = jobyPackage.factoryResetMarkerOffset ?? FACTORY_RESET_MARKER_DEFAULT_OFFSET;
       entries.push({
-        address: markerOffset,
+        address: stmotaPartition.factoryResetMarkerOffset,
         data: buildFactoryResetMarkerSector(),
         label: 'factory-reset-marker.bin',
       });
@@ -711,6 +844,19 @@ export function parseBootLogLine(line) {
     return { type: 'stm32_sync_started' };
   }
 
+  const installingMatch = trimmed.match(/SYSTEM_UPDATE:[^\n]*\bprogress=(\d+)[^\n]*message=(Installing STM32|Verifying installed STM32)/i);
+  if (installingMatch) {
+    return {
+      type: 'stm32_sync_progress',
+      percent: Math.min(99, Number(installingMatch[1])),
+      stage: installingMatch[2],
+    };
+  }
+
+  if (/SYSTEM_UPDATE:[^\n]*message=STM32 updated\. Restarting/i.test(trimmed)) {
+    return { type: 'stm32_updated' };
+  }
+
   const alreadyCleanMatch = trimmed.match(/Staged STM32\s+(v?\d+\.\d+\.\d+)\b[^\n]*already active and clean/i);
   if (alreadyCleanMatch) {
     const clean = alreadyCleanMatch[1].replace(/^[vV]+/, '');
@@ -718,7 +864,7 @@ export function parseBootLogLine(line) {
   }
 
   if (
-    /Staged STM32 (?:skipped|power gate not satisfied|payload hash or vectors invalid)|Invalid stmota staged header/i.test(
+    /Staged STM32 (?:skipped|power gate not satisfied|payload hash or vectors invalid|install\/verify failed|boot sync cannot acquire MCU runtime)|Invalid stmota staged header|Failed to start staged STM32 sync worker/i.test(
       trimmed,
     )
   ) {
@@ -735,6 +881,257 @@ export function parseBootLogLine(line) {
   }
 
   return null;
+}
+
+// Strict post-flash boot & chassis STM32 verification state machine.
+// Distinguishes:
+//   - synced (BOTH actual read-back ESP32 == target AND explicit clean STM32 sync completion)
+//   - stm32_failed (any sync failure line or WRSD/2 stm32_sync=failed)
+//   - esp_version_mismatch (read-back ESP32 version != target)
+//   - sync_in_progress_timeout (still actively syncing when timeout hit — do not power off)
+//   - esp_booted_stm32_unconfirmed (ESP32 verified at target, STM32 sync not yet confirmed)
+//   - flash_verified_boot_unconfirmed (write+MD5 passed, post-reboot confirmation missing)
+export function createBootSyncTracker({ expectedEspVersion = '', expectedStm32Version = '' } = {}) {
+  const normExpectedEsp = normalizeFirmwareVersion(expectedEspVersion);
+  const normExpectedStm32 = normalizeFirmwareVersion(expectedStm32Version);
+
+  const state = {
+    espVersion: null,
+    screenReady: false,
+    stm32Version: null,
+    stm32Dirty: false,
+    stm32SyncState: 'idle', // 'idle' | 'running' | 'done' | 'failed'
+    stm32SyncPercent: 0,
+    stm32ExplicitlyConfirmed: false,
+    failureDetail: null,
+  };
+
+  function matchesExpectedEsp() {
+    if (!state.espVersion) return false;
+    if (!normExpectedEsp) return true;
+    return normalizeFirmwareVersion(state.espVersion) === normExpectedEsp;
+  }
+
+  function hasEspMismatch() {
+    return Boolean(state.espVersion && normExpectedEsp && !matchesExpectedEsp());
+  }
+
+  function matchesExpectedStm32(ver) {
+    if (!ver) return false;
+    if (!normExpectedStm32) return true;
+    return normalizeFirmwareVersion(ver) === normExpectedStm32;
+  }
+
+  function applyLine(line) {
+    const event = parseBootLogLine(line);
+    if (!event) return null;
+
+    if (event.type === 'esp_version') {
+      state.espVersion = event.version;
+    } else if (event.type === 'screen_ready') {
+      state.screenReady = true;
+    } else if (event.type === 'stm32_sync_started') {
+      if (state.stm32SyncState !== 'failed') {
+        state.stm32SyncState = 'running';
+        state.stm32SyncPercent = Math.max(state.stm32SyncPercent, 5);
+        state.stm32ExplicitlyConfirmed = false;
+        // Clear any pre-sync build info so the old STM32 version cannot block post-sync completion.
+        state.stm32Version = null;
+        state.stm32Dirty = false;
+      }
+    } else if (event.type === 'stm32_sync_progress') {
+      if (state.stm32SyncState !== 'failed') {
+        state.stm32SyncState = 'running';
+        state.stm32SyncPercent = Math.max(state.stm32SyncPercent, event.percent);
+      }
+    } else if (event.type === 'stm32_already_clean') {
+      state.stm32Version = event.stm32Version;
+      state.stm32Dirty = false;
+      if (state.stm32SyncState !== 'failed' && matchesExpectedStm32(event.stm32Version)) {
+        state.stm32SyncState = 'done';
+        state.stm32SyncPercent = 100;
+        state.stm32ExplicitlyConfirmed = true;
+      }
+    } else if (event.type === 'stm32_updated') {
+      if (state.stm32SyncState !== 'failed') {
+        state.stm32SyncState = 'done';
+        state.stm32SyncPercent = 100;
+        state.stm32Dirty = false;
+        state.stm32ExplicitlyConfirmed = true;
+      }
+    } else if (event.type === 'stm32_build_info') {
+      // Observed live STM32 build info; do NOT declare staged sync finished by itself because
+      // run_staged_stm32_sync() can still fail (e.g. power gate) right after printing stm32_build_info.
+      state.stm32Version = event.stm32Version;
+      state.stm32Dirty = Boolean(event.stm32Dirty);
+    } else if (event.type === 'stm32_sync_failed') {
+      state.stm32SyncState = 'failed';
+      state.stm32ExplicitlyConfirmed = false;
+      state.failureDetail = event.detail;
+    } else if (event.type === 'wrsd_ready' && event.info) {
+      const info = event.info;
+      if (info.firmwareVersion) state.espVersion = info.firmwareVersion;
+      if (info.stm32Version) {
+        state.stm32Version = info.stm32Version;
+        state.stm32Dirty = Boolean(info.stm32Dirty);
+      }
+      if (info.stm32SyncState === 'failed') {
+        state.stm32SyncState = 'failed';
+        state.stm32ExplicitlyConfirmed = false;
+        state.failureDetail = 'WRSD/2 reported stm32_sync=failed';
+      } else if (info.stm32SyncState === 'running') {
+        if (state.stm32SyncState !== 'failed') {
+          state.stm32SyncState = 'running';
+          state.stm32SyncPercent = Math.max(state.stm32SyncPercent, info.stm32SyncPercent || 0);
+          state.stm32ExplicitlyConfirmed = false;
+        }
+      } else if (info.stm32SyncState === 'done') {
+        if (
+          state.stm32SyncState !== 'failed' &&
+          !info.stm32Dirty &&
+          matchesExpectedStm32(info.stm32Version)
+        ) {
+          state.stm32SyncState = 'done';
+          state.stm32SyncPercent = 100;
+          state.stm32ExplicitlyConfirmed = true;
+        }
+      }
+    }
+
+    return event;
+  }
+
+  function evaluate({ timedOut = false } = {}) {
+    // Always evaluate failure & version mismatch first!
+    if (state.stm32SyncState === 'failed') {
+      return {
+        terminal: true,
+        status: 'stm32_failed',
+        espVersion: state.espVersion,
+        stm32Version: state.stm32Version,
+        stm32Dirty: state.stm32Dirty,
+        stm32SyncState: state.stm32SyncState,
+        stm32SyncPercent: state.stm32SyncPercent,
+        failureDetail: state.failureDetail,
+      };
+    }
+
+    if (hasEspMismatch()) {
+      return {
+        terminal: true,
+        status: 'esp_version_mismatch',
+        espVersion: state.espVersion,
+        stm32Version: state.stm32Version,
+        stm32Dirty: state.stm32Dirty,
+        stm32SyncState: state.stm32SyncState,
+        stm32SyncPercent: state.stm32SyncPercent,
+        failureDetail: `Expected ESP32 ${expectedEspVersion}, device reported ${state.espVersion}`,
+      };
+    }
+
+    // Never report complete while STM32 sync is actively running.
+    if (state.stm32SyncState === 'running') {
+      return {
+        terminal: timedOut,
+        status: timedOut ? 'sync_in_progress_timeout' : 'running',
+        espVersion: state.espVersion,
+        stm32Version: state.stm32Version,
+        stm32Dirty: state.stm32Dirty,
+        stm32SyncState: state.stm32SyncState,
+        stm32SyncPercent: state.stm32SyncPercent,
+        failureDetail: null,
+      };
+    }
+
+    // Full end-to-end success requires BOTH verified ESP32 read-back AND explicit clean STM32 confirmation.
+    const stm32VersionOk = !state.stm32Version || matchesExpectedStm32(state.stm32Version);
+    if (matchesExpectedEsp() && state.stm32ExplicitlyConfirmed && !state.stm32Dirty && stm32VersionOk) {
+      return {
+        terminal: true,
+        status: 'synced',
+        espVersion: state.espVersion,
+        stm32Version: state.stm32Version,
+        stm32Dirty: false,
+        stm32SyncState: 'done',
+        stm32SyncPercent: 100,
+        failureDetail: null,
+      };
+    }
+
+    if (!timedOut) {
+      return {
+        terminal: false,
+        status: 'waiting',
+        espVersion: state.espVersion,
+        stm32Version: state.stm32Version,
+        stm32Dirty: state.stm32Dirty,
+        stm32SyncState: state.stm32SyncState,
+        stm32SyncPercent: state.stm32SyncPercent,
+        failureDetail: null,
+      };
+    }
+
+    // Timed out without explicit STM32 sync confirmation — NEVER declare full green completion.
+    return {
+      terminal: true,
+      status: matchesExpectedEsp() ? 'esp_booted_stm32_unconfirmed' : 'flash_verified_boot_unconfirmed',
+      espVersion: state.espVersion,
+      stm32Version: state.stm32Version,
+      stm32Dirty: state.stm32Dirty,
+      stm32SyncState: state.stm32SyncState,
+      stm32SyncPercent: state.stm32SyncPercent,
+      failureDetail: null,
+    };
+  }
+
+  // Feed an entire batch of lines before evaluating terminal status so a failure line
+  // right after a matching build-info line in the same chunk is never missed.
+  function feedBatch(lines) {
+    const events = [];
+    for (const line of lines) {
+      const ev = applyLine(line);
+      if (ev) events.push(ev);
+    }
+    return { events, snapshot: evaluate({ timedOut: false }) };
+  }
+
+  return { feedBatch, evaluate, getState: () => ({ ...state }) };
+}
+
+// Multi-device port selection policy:
+// - Auto-connect ONLY when there is a single unambiguous eligible authorized CH342 port.
+// - If 0 or 2+ eligible ports exist, always prompt the user via requestPort() to avoid flashing the wrong robot.
+export function decidePortConnectAction({ authorizedPorts = [], rejectedPorts = new Set(), forcePicker = false } = {}) {
+  const eligible = authorizedPorts.filter(port => port && !rejectedPorts.has(port));
+  if (!forcePicker && eligible.length === 1) {
+    return { action: 'auto_connect', port: eligible[0], eligibleCount: 1 };
+  }
+  return {
+    action: 'request_port',
+    port: null,
+    eligibleCount: eligible.length,
+    reason: forcePicker ? 'forced' : eligible.length > 1 ? 'multiple_ports' : 'no_authorized_port',
+  };
+}
+
+// Transition flash UI state cleanly when USB disconnects mid-task so isBusy never stays stuck true.
+export function handleUsbDisconnectState({ connectionPhase, flashPhase }) {
+  const wasActiveFlash = ['downloading', 'parsing', 'flashing'].includes(flashPhase);
+  if (flashPhase === 'syncing') {
+    // Brief USB reset while monitoring post-flash reboot is handled by the boot monitor.
+    return {
+      ignore: true,
+      connectionPhase,
+      flashPhase,
+      shouldAbortTask: false,
+    };
+  }
+  return {
+    ignore: false,
+    connectionPhase: 'idle',
+    flashPhase: wasActiveFlash ? 'error' : flashPhase,
+    shouldAbortTask: wasActiveFlash,
+  };
 }
 
 export function formatBytes(bytes) {

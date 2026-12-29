@@ -513,6 +513,8 @@ test('JOBY Support web flasher page is bilingual, linked from Support and contri
     assert.match(content, new RegExp(`^${heading}$`, 'm'));
     assert.match(content, /<JobyFlasher/);
     assert.deepEqual([...content.matchAll(/^## .+\{#([^}]+)\}/gm)].map(m => m[1]), expectedAnchors, path);
+    assert.doesNotMatch(content, /最小.*COM|COM.*最小|lowest COM/i, `${path} must not contradict flashing_zh.md on COM ordering`);
+    assert.match(content, /SERIAL-B/, `${path} should reference SERIAL-B`);
   }
   for (const prefix of ['', 'en/']) {
     const community = await read(`wiki/guides/${prefix}products/watcherobot/community.md`);
@@ -522,9 +524,23 @@ test('JOBY Support web flasher page is bilingual, linked from Support and contri
   assert.doesNotMatch(flasher, /本地固件包|Local Files|type="file"/);
   assert.doesNotMatch(flasher, /仅更新底盘 STM32|Update Chassis STM32 Only|stm32_only/);
   assert.doesNotMatch(flasher, /after\(['"]hard_reset['"]\)/);
+  assert.doesNotMatch(flasher, /最小.*COM|COM.*最小|lowest COM/i);
+  assert.doesNotMatch(flasher, /forgetNonEsp32AuthorizedPorts/);
   assert.match(flasher, /hardResetPort/);
+  assert.match(flasher, /inspectConnectedDeviceEdition/);
+  assert.match(flasher, /confirmedUnknownJobyDevice/);
+  assert.match(flasher, /AbortController/);
+  assert.match(flasher, /createBootSyncTracker/);
+  assert.match(flasher, /decidePortConnectAction/);
+  assert.match(flasher, /forgetRejectedHimaxPorts/);
   assert.match(flasher, /serial\.getPorts/);
   assert.match(flasher, /\.forget\(/);
+
+  // Primary Nginx snippet in wiki/README.md must not reference an undefined proxy_cache zone.
+  const readme = await read('wiki/README.md');
+  const firstNginxBlock = readme.split('## JOBY 在线烧录同源代理')[1]?.split('```nginx')[1]?.split('```')[0] ?? '';
+  assert.match(firstNginxBlock, /location = \/api\/joby-firmware\/releases/);
+  assert.doesNotMatch(firstNginxBlock, /proxy_cache\s+joby_fw/);
 });
 
 test('generated pages keep internal page and asset links resolvable in both languages', async () => {
