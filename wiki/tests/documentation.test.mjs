@@ -58,14 +58,14 @@ test('resource indexes and support rules use a single sidebar entry in each lang
   const removed = ['/hardware/pcb/spares', '/firmware/', '/docs/versions', '/docs/compatibility', '/CONTRIBUTING', '/SECURITY', '/docs/governance', '/docs/release-process', '/skills/watche-release-flash/', '/skills/watche-sd-card-write/', '/troubleshooting/', '/guide/client-and-device', '/guide/firmware-version-management'];
   for (const lang of ['zh', 'en']) {
     const prefix = lang === 'zh' ? '' : '/en';
-    const catalog = [hardwareLink, ...hardwareItems, ...removed, '/products/watcherobot/community'].map(route => ({lang, route:prefix + route, title:route}));
+    const catalog = [hardwareLink, ...hardwareItems, ...removed, '/products/watcherobot/community', '/products/watcherobot/joby-support'].map(route => ({lang, route:prefix + route, title:route}));
     const groups = buildSidebar(catalog, lang)[0].items;
     const hw = groups.find(g => g.text === (lang === 'zh' ? '硬件与教程' : 'Hardware & Tutorials'));
     assert.equal(hw.link, prefix + hardwareLink);
     assert.deepEqual(hw.items.map(i => i.link), hardwareItems.map(r => prefix + r));
     const support = groups.find(g => g.text === (lang === 'zh' ? '支持与贡献' : 'Support and contribution'));
     assert.equal(support.link, prefix + '/products/watcherobot/community');
-    assert.equal(support.items, undefined);
+    assert.deepEqual(support.items.map(i => i.link), [prefix + '/products/watcherobot/joby-support']);
   }
 });
 
@@ -73,7 +73,7 @@ test('App & Firmware Dev unifies Python SDK, Custom MCP, and C SDK under clickab
   const userGuideItems = ['/guide/getting-started', '/guide/downloads', '/products/watcherobot/device-guide', '/docs/action-test'];
   const tutorialItems = ['/docs/pcb-fabrication', '/guide/assembly', '/guide/stickers', '/docs/flashing', '/docs/sd-card-assets', '/hardware/'];
   const pythonItems = ['/guide/create-with-agent', '/docs/sdk', '/products/watcherobot/capabilities', '/products/watcherobot/voice'];
-  const allRoutes = ['/', ...userGuideItems, '/guide/reproduction', ...tutorialItems, '/guide/develop', '/sdk/', ...pythonItems, '/guide/custom-mcp', '/docs/embedded-sdk', '/guide/marketplace', '/products/watcherobot/community'];
+  const allRoutes = ['/', ...userGuideItems, '/guide/reproduction', ...tutorialItems, '/guide/develop', '/sdk/', ...pythonItems, '/guide/custom-mcp', '/docs/embedded-sdk', '/guide/marketplace', '/products/watcherobot/community', '/products/watcherobot/joby-support'];
 
   for (const lang of ['zh', 'en']) {
     const prefix = lang === 'zh' ? '' : '/en';
@@ -114,7 +114,8 @@ test('App & Firmware Dev unifies Python SDK, Custom MCP, and C SDK under clickab
     assert.equal(devGroup.items[3].items, undefined);
 
     assert.equal(groups[3].link, prefix + '/products/watcherobot/community');
-    assert.equal(groups[3].items, undefined);
+    assert.equal(groups[3].collapsed, true);
+    assert.deepEqual(groups[3].items.map(i => i.link), [prefix + '/products/watcherobot/joby-support']);
 
     // Older snapshots without /guide/develop, /sdk/, or /guide/custom-mcp must omit missing parent links and empty items.
     const legacy = buildSidebar([{lang, route: prefix + '/docs/sdk', title: 'SDK'}], lang)[0].items;
@@ -498,6 +499,69 @@ test('C SDK entry points use standalone source and current first-run instruction
     const dev = await read(path);
     assert.doesNotMatch(dev, /开发预览|Development Preview|development preview|C SDK \(Preview\)|C SDK preview/, path);
   }
+});
+
+test('JOBY Support web flasher page is bilingual, linked from Support and contribution, and scoped to Global JOBY + STM32', async () => {
+  const expectedAnchors = ['ports', 'stm32', 'faq'];
+  for (const [path, switcher, heading] of [
+    ['wiki/guides/products/watcherobot/joby-support.md', '[English](../../en/products/watcherobot/joby-support.md) | 简体中文', '# JOBY 支持'],
+    ['wiki/guides/en/products/watcherobot/joby-support.md', 'English | [简体中文](../../../products/watcherobot/joby-support.md)', '# JOBY Support'],
+  ]) {
+    const content = await read(path);
+    assert.match(content, /^---\r?\npageClass: agent-onboarding\r?\n---/, path);
+    assert.ok(content.includes(switcher), path);
+    assert.match(content, new RegExp(`^${heading}$`, 'm'));
+    assert.match(content, /<JobyFlasher/);
+    assert.deepEqual([...content.matchAll(/^## .+\{#([^}]+)\}/gm)].map(m => m[1]), expectedAnchors, path);
+    assert.doesNotMatch(content, /最小.*COM|COM.*最小|lowest COM/i, `${path} must not contradict flashing_zh.md on COM ordering`);
+    assert.match(content, /SERIAL-B/, `${path} should reference SERIAL-B`);
+  }
+  for (const prefix of ['', 'en/']) {
+    const community = await read(`wiki/guides/${prefix}products/watcherobot/community.md`);
+    assert.match(community, /joby-support\.md/, `${prefix}community.md should link to joby-support.md`);
+  }
+  const flasher = await read('wiki/.vitepress/theme/JobyFlasher.vue');
+  assert.doesNotMatch(flasher, /本地固件包|Local Files|type="file"/);
+  assert.doesNotMatch(flasher, /仅更新底盘 STM32|Update Chassis STM32 Only|stm32_only/);
+  assert.doesNotMatch(flasher, /after\(['"]hard_reset['"]\)/);
+  assert.doesNotMatch(flasher, /最小.*COM|COM.*最小|lowest COM/i);
+  assert.doesNotMatch(flasher, /forgetNonEsp32AuthorizedPorts/);
+  assert.doesNotMatch(flasher, /'probing'/);
+  assert.match(flasher, /hardResetPort/);
+  assert.match(flasher, /inspectConnectedDeviceEdition/);
+  assert.match(flasher, /confirmedUnknown/);
+  assert.match(flasher, /AbortController/);
+  assert.match(flasher, /createBootSyncTracker/);
+  assert.match(flasher, /decidePortConnectAction/);
+  assert.match(flasher, /forgetRejectedHimaxPorts/);
+  assert.match(flasher, /pagehide/);
+  assert.match(flasher, /beforeunload/);
+  assert.match(flasher, /reopen_failed/);
+  assert.match(flasher, /esp32Confirmed/);
+  assert.match(flasher, /FLASH_READ_TIMEOUT/);
+  assert.match(flasher, /fetchWithTimeout/);
+  assert.match(flasher, /serial\.getPorts/);
+  assert.match(flasher, /\.forget\(/);
+
+  // Verify flashing guides cross-link to JOBY Support.
+  for (const path of ['docs/flashing_zh.md', 'docs/flashing.md']) {
+    const guide = await read(path);
+    assert.match(guide, /joby-support\.md/, `${path} should cross-link to joby-support.md`);
+  }
+
+  // Primary Nginx snippet in wiki/README.md must verify upstream TLS, strip client Cookie/Auth,
+  // split joby/stm32 locations, and not reference an undefined proxy_cache zone.
+  const readme = await read('wiki/README.md');
+  const nginxSection = readme.split('## JOBY 在线烧录同源代理')[1] ?? '';
+  const firstNginxBlock = nginxSection.split('```nginx')[1]?.split('```')[0] ?? '';
+  assert.match(firstNginxBlock, /location = \/api\/joby-firmware\/releases/);
+  assert.match(firstNginxBlock, /proxy_ssl_verify on;/);
+  assert.match(firstNginxBlock, /proxy_set_header Cookie "";/);
+  assert.match(firstNginxBlock, /proxy_set_header Authorization "";/);
+  assert.match(firstNginxBlock, /error_page 301 302 307 308 = @joby_github_redirect;/);
+  assert.doesNotMatch(firstNginxBlock, /proxy_cache\s+joby_fw/);
+  assert.doesNotMatch(firstNginxBlock, /release-metadata\.json/);
+  assert.match(nginxSection, /proxy_cache_key "\$scheme\$proxy_host\$uri";/);
 });
 
 test('generated pages keep internal page and asset links resolvable in both languages', async () => {

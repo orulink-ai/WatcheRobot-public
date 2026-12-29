@@ -42,3 +42,7 @@ npm run wiki:update -- --root /path/to/wiki --health-url https://wiki.orulink.ai
 Direct entry points are `./wiki/update.ps1` and `bash wiki/update.sh`; use `--help` for arguments. Linux systemd calls the Python core directly.
 
 Release directories remain available for rollback. Stop the timer, atomically repoint `current` to the previous directory and verify HTTPS. Prefer a fix or revert on main that publishes a new package before restarting the timer. For emergency rollback, restore the `wiki-site` JSON pointer to a previously verified package. Do not change firmware Latest or modify active release files. Restarting the timer while it still points to the faulty package will redeploy it.
+
+## JOBY Web Flasher same-origin proxy (optional Nginx config)
+
+The `/en/products/watcherobot/joby-support` web flasher requests `/api/joby-firmware/...` to fetch Global JOBY and chassis STM32 releases from GitHub without browser CORS blocks. Local `npm run docs:dev` includes a matching dev middleware automatically; on AWS Nginx, add the read-only allowlisted proxy snippet documented in [README.md](README.md) to enable one-click online flashing.

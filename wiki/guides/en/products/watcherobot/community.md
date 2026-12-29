@@ -52,3 +52,7 @@ Remove Wi-Fi information, pairing codes, tokens, and private logs before posting
 ## Tutorials and AI tools {#tools}
 
 For the actual steps, follow the [flashing guide](../../../../../docs/flashing.md) and [SD-card asset guide](../../../../../docs/sd-card-assets.md); for AI assistance, have your assistant read the original GitHub [flashing Skill](https://github.com/orulink-ai/WatcheRobot-public/blob/main/skills/watche-release-flash/SKILL.md) or [SD-card writing Skill](https://github.com/orulink-ai/WatcheRobot-public/blob/main/skills/watche-sd-card-write/SKILL.md).
+
+## JOBY Support {#joby}
+
+For the **Overseas (Global) JOBY edition WatcheRobot**, open [JOBY Support](joby-support.md) to fetch the latest Global JOBY and chassis STM32 firmware from GitHub and flash your robot directly over USB in Chrome or Edge.

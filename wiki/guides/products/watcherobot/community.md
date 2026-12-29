@@ -52,3 +52,7 @@
 ## 操作教程与 AI 工具 {#tools}
 
 实际操作见[烧录指南](../../../../docs/flashing_zh.md)与 [SD 卡资源指南](../../../../docs/sd-card-assets_zh.md)；需要 AI 助手协助时，让它阅读 GitHub 原文[烧录 Skill](https://github.com/orulink-ai/WatcheRobot-public/blob/main/skills/watche-release-flash/SKILL_zh.md)或 [SD 卡写入 Skill](https://github.com/orulink-ai/WatcheRobot-public/blob/main/skills/watche-sd-card-write/SKILL_zh.md)。
+
+## JOBY 支持 {#joby}
+
+海外版 **JOBY 联名款 WatcheRobot** 用户请前往 [JOBY 支持](joby-support.md)，在浏览器中直接获取 GitHub 最新海外版 JOBY 固件与底盘 STM32 固件并完成 USB 串口烧录。
