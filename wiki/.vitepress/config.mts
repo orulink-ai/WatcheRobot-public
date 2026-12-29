@@ -1,11 +1,15 @@
 import { defineConfig } from 'vitepress';
 import { readFileSync, existsSync } from 'node:fs';
 import { buildSidebar } from '../navigation.mjs';
+import { jobyFirmwareDevProxyPlugin } from '../joby-dev-proxy.mjs';
 
 const websiteUrl = process.env.WIKI_WEBSITE_URL ?? 'https://orulink.ai/';
 const catalog = JSON.parse(readFileSync(new URL('../.generated/catalog.json', import.meta.url), 'utf8'));
 export default defineConfig({
   srcDir:'.generated',
+  vite:{
+    plugins:[jobyFirmwareDevProxyPlugin()],
+  },
   title:'WatcheRobot Docs',
   description:'WatcheRobot 官方使用与开发文档',
   base:'/',

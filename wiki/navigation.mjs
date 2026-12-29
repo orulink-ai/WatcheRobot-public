@@ -24,7 +24,9 @@ const groups = [
     '/docs/embedded-sdk',
     '/guide/marketplace',
   ]],
-  ['支持与贡献', 'Support and contribution', '/products/watcherobot/community', []],
+  ['支持与贡献', 'Support and contribution', '/products/watcherobot/community', [
+    '/products/watcherobot/joby-support',
+  ]],
 ];
 
 function buildEntries(entries, pages, lang) {

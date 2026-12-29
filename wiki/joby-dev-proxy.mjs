@@ -1,0 +1,165 @@
+// Vite dev/preview middleware that mirrors the production Nginx reverse-proxy contract
+// for same-origin GitHub Releases access (/api/joby-firmware/...).
+// Read-only and strictly allowlisted to Global JOBY & Global STM32 release assets.
+
+import { Readable } from 'node:stream';
+import {
+  ALLOWED_REDIRECT_HOSTS,
+  JOBY_PROXY_BASE,
+  JOBY_RELEASES_API_URL,
+  buildGitHubDownloadUrl,
+  isAllowedJobyProxyTarget,
+} from './joby-firmware.mjs';
+
+const RELEASES_CACHE_TTL_MS = 5 * 60 * 1000;
+const DOWNLOAD_PREFIX = `${JOBY_PROXY_BASE}/download/`;
+const RELEASES_PATH = `${JOBY_PROXY_BASE}/releases`;
+const REQUEST_HEADERS = {
+  'User-Agent': 'watcherobot-wiki-joby-proxy/1.0',
+  Accept: 'application/vnd.github+json',
+};
+
+let cachedReleases = { expiresAt: 0, status: 200, body: '' };
+
+export function parseJobyProxyRequest(urlString) {
+  if (typeof urlString !== 'string') return null;
+  const pathname = urlString.split('?')[0];
+  if (pathname === RELEASES_PATH) {
+    return { kind: 'releases' };
+  }
+  if (!pathname.startsWith(DOWNLOAD_PREFIX)) return null;
+  const remainder = pathname.slice(DOWNLOAD_PREFIX.length);
+  const parts = remainder.split('/');
+  if (parts.length !== 2) return { kind: 'invalid' };
+  let tag;
+  let asset;
+  try {
+    tag = decodeURIComponent(parts[0]);
+    asset = decodeURIComponent(parts[1]);
+  } catch {
+    return { kind: 'invalid' };
+  }
+  if (!isAllowedJobyProxyTarget(tag, asset)) {
+    return { kind: 'invalid' };
+  }
+  return { kind: 'download', tag, asset };
+}
+
+async function fetchReleaseAssetSafe(githubUrl) {
+  const first = await fetch(githubUrl, {
+    method: 'GET',
+    redirect: 'manual',
+    headers: { 'User-Agent': REQUEST_HEADERS['User-Agent'] },
+    signal: AbortSignal.timeout(30_000),
+  });
+
+  if (first.status >= 300 && first.status < 400) {
+    const location = first.headers.get('location');
+    if (!location) {
+      throw new Error('GitHub redirect missing Location header');
+    }
+    const target = new URL(location);
+    if (target.protocol !== 'https:' || !ALLOWED_REDIRECT_HOSTS.has(target.hostname.toLowerCase())) {
+      throw new Error(`Blocked unexpected redirect host: ${target.hostname}`);
+    }
+    return fetch(target.toString(), {
+      method: 'GET',
+      redirect: 'error',
+      headers: { 'User-Agent': REQUEST_HEADERS['User-Agent'] },
+      signal: AbortSignal.timeout(120_000),
+    });
+  }
+
+  return first;
+}
+
+function attachJobyProxyMiddleware(middlewares) {
+  middlewares.use(async (req, res, next) => {
+    const parsed = parseJobyProxyRequest(req.url || '');
+    if (!parsed) {
+      next();
+      return;
+    }
+
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.statusCode = 405;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ error: 'Method not allowed' }));
+      return;
+    }
+
+    if (parsed.kind === 'invalid') {
+      res.statusCode = 400;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ error: 'Invalid or disallowed JOBY firmware asset path' }));
+      return;
+    }
+
+    if (parsed.kind === 'releases') {
+      try {
+        const now = Date.now();
+        if (cachedReleases.body && now < cachedReleases.expiresAt) {
+          res.statusCode = cachedReleases.status;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.setHeader('Cache-Control', 'public, max-age=300');
+          res.end(req.method === 'HEAD' ? undefined : cachedReleases.body);
+          return;
+        }
+        const upstream = await fetch(JOBY_RELEASES_API_URL, {
+          headers: REQUEST_HEADERS,
+          signal: AbortSignal.timeout(15_000),
+        });
+        const body = await upstream.text();
+        if (upstream.ok) {
+          cachedReleases = {
+            expiresAt: now + RELEASES_CACHE_TTL_MS,
+            status: upstream.status,
+            body,
+          };
+        }
+        res.statusCode = upstream.status;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', upstream.ok ? 'public, max-age=300' : 'no-store');
+        res.end(req.method === 'HEAD' ? undefined : body);
+      } catch (err) {
+        res.statusCode = 502;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ error: 'Upstream GitHub releases request failed', detail: String(err?.message || err) }));
+      }
+      return;
+    }
+
+    try {
+      const githubUrl = buildGitHubDownloadUrl(parsed.tag, parsed.asset);
+      const upstream = await fetchReleaseAssetSafe(githubUrl);
+      res.statusCode = upstream.status;
+      res.setHeader('Content-Type', upstream.headers.get('content-type') || 'application/octet-stream');
+      const contentLength = upstream.headers.get('content-length');
+      if (contentLength) res.setHeader('Content-Length', contentLength);
+      res.setHeader('Cache-Control', upstream.ok ? 'public, max-age=3600' : 'no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+
+      if (req.method === 'HEAD' || !upstream.body) {
+        res.end();
+        return;
+      }
+      Readable.fromWeb(upstream.body).pipe(res);
+    } catch (err) {
+      res.statusCode = 502;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ error: 'Upstream GitHub asset download failed', detail: String(err?.message || err) }));
+    }
+  });
+}
+
+export function jobyFirmwareDevProxyPlugin() {
+  return {
+    name: 'joby-firmware-dev-proxy',
+    configureServer(server) {
+      attachJobyProxyMiddleware(server.middlewares);
+    },
+    configurePreviewServer(server) {
+      attachJobyProxyMiddleware(server.middlewares);
+    },
+  };
+}
