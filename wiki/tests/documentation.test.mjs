@@ -521,6 +521,8 @@ test('JOBY Support web flasher page is bilingual, linked from Support and contri
   const flasher = await read('wiki/.vitepress/theme/JobyFlasher.vue');
   assert.doesNotMatch(flasher, /本地固件包|Local Files|type="file"/);
   assert.doesNotMatch(flasher, /仅更新底盘 STM32|Update Chassis STM32 Only|stm32_only/);
+  assert.doesNotMatch(flasher, /after\(['"]hard_reset['"]\)/);
+  assert.match(flasher, /hardResetPort/);
   assert.match(flasher, /serial\.getPorts/);
   assert.match(flasher, /\.forget\(/);
 });

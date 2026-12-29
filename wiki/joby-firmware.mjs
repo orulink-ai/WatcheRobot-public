@@ -686,6 +686,57 @@ export function checkStm32OnlyCompatibility(deviceInfo, minEspVersion = DEFAULT_
   return { compatible: false, verified: true, reason: 'missing_staged_capability' };
 }
 
+export function parseBootLogLine(line) {
+  if (typeof line !== 'string') return null;
+  const trimmed = line.trim();
+  if (!trimmed) return null;
+
+  const wrsd = parseWrsdReadyLine(trimmed);
+  if (wrsd) {
+    return { type: 'wrsd_ready', info: wrsd };
+  }
+
+  const fwMatch =
+    trimmed.match(/Firmware version:[^\n]*\bversion=([^\s]+)/i) ??
+    trimmed.match(/App version:\s+([^\s]+)/i);
+  if (fwMatch) {
+    return { type: 'esp_version', version: fwMatch[1] };
+  }
+
+  if (trimmed.includes('Boot first frame flushed successfully')) {
+    return { type: 'screen_ready' };
+  }
+
+  if (trimmed.includes('Detected USB-staged STM32 package in stmota')) {
+    return { type: 'stm32_sync_started' };
+  }
+
+  const alreadyCleanMatch = trimmed.match(/Staged STM32\s+(v?\d+\.\d+\.\d+)\b[^\n]*already active and clean/i);
+  if (alreadyCleanMatch) {
+    const clean = alreadyCleanMatch[1].replace(/^[vV]+/, '');
+    return { type: 'stm32_already_clean', stm32Version: `v${clean}` };
+  }
+
+  if (
+    /Staged STM32 (?:skipped|power gate not satisfied|payload hash or vectors invalid)|Invalid stmota staged header/i.test(
+      trimmed,
+    )
+  ) {
+    return { type: 'stm32_sync_failed', detail: trimmed };
+  }
+
+  const stm32InfoMatch = trimmed.match(/evt=stm32_build_info\b[^\n]*\bfw=(\d+\.\d+\.\d+)\b(?:[^\n]*\bdirty=([01]))?/i);
+  if (stm32InfoMatch) {
+    return {
+      type: 'stm32_build_info',
+      stm32Version: `v${stm32InfoMatch[1]}`,
+      stm32Dirty: stm32InfoMatch[2] === '1',
+    };
+  }
+
+  return null;
+}
+
 export function formatBytes(bytes) {
   const value = Number(bytes || 0);
   if (value >= 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(2)} MB`;

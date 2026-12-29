@@ -9,9 +9,9 @@ import {
   formatBytes,
   lookupSha256,
   md5Hex,
+  parseBootLogLine,
   parseJobyFirmwareZip,
   parseSha256Sums,
-  parseWrsdReadyLine,
   selectLatestJobyAndStm32Releases,
   sha256Hex,
 } from '../../joby-firmware.mjs';
@@ -287,89 +287,19 @@ async function loadReleases() {
   }
 }
 
-async function probeWrsdOnce(port: any, timeoutMs = 800): Promise<DeviceInfo | null> {
-  if (!port) return null;
-  let reader: any = null;
-  let writer: any = null;
-  let opened = false;
-  try {
-    await port.open({ baudRate: 115200 });
-    opened = true;
-    await sleep(60);
-
-    if (port.writable) {
-      writer = port.writable.getWriter();
-      await writer.write(new TextEncoder().encode('WRSD/2 HELLO\n'));
-      writer.releaseLock();
-      writer = null;
-    }
-
-    if (!port.readable) return null;
-    reader = port.readable.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    const deadline = Date.now() + timeoutMs;
-
-    while (Date.now() < deadline) {
-      const remaining = Math.max(50, deadline - Date.now());
-      let timerId: any;
-      const timeoutPromise = new Promise<{ timeout: true }>(resolve => {
-        timerId = setTimeout(() => resolve({ timeout: true }), remaining);
-      });
-      const result: any = await Promise.race([reader.read(), timeoutPromise]);
-      clearTimeout(timerId);
-
-      if (result?.timeout) {
-        await reader.cancel().catch(() => {});
-        break;
-      }
-      if (result?.done) break;
-      if (result?.value) {
-        buffer += decoder.decode(result.value, { stream: true });
-        const lines = buffer.split(/\r?\n/);
-        buffer = lines.pop() || '';
-        for (const line of lines) {
-          const parsed = parseWrsdReadyLine(line);
-          if (parsed) {
-            await reader.cancel().catch(() => {});
-            return parsed as DeviceInfo;
-          }
-        }
-      }
-    }
-    const finalParsed = parseWrsdReadyLine(buffer);
-    return finalParsed ? (finalParsed as DeviceInfo) : null;
-  } catch {
-    return null;
-  } finally {
-    if (writer) {
-      try {
-        writer.releaseLock();
-      } catch {
-        // ignore
-      }
-    }
-    if (reader) {
-      try {
-        await reader.cancel();
-      } catch {
-        // ignore
-      }
-      try {
-        reader.releaseLock();
-      } catch {
-        // ignore
-      }
-    }
-    if (opened) {
-      try {
-        await port.close();
-      } catch {
-        // ignore
-      }
-      await sleep(150);
-    }
+// Work around esptool-js@0.7.0 HardReset bug:
+// 1) Transport.setSignals(false, false) leaves _DTR_state=true after ClassicReset,
+// 2) HardReset.reset() never pulses RTS=true before RTS=false, so setRTS(false) asserts DTR=true (download mode)
+//    and never toggles EN, leaving ESP32-S3 stuck in the RAM stub with a black screen.
+async function hardResetPort(port: any, transport?: any) {
+  if (!port || typeof port.setSignals !== 'function') return;
+  if (transport) {
+    transport._DTR_state = false;
   }
+  await port.setSignals({ dataTerminalReady: false, requestToSend: true });
+  await sleep(120);
+  await port.setSignals({ dataTerminalReady: false, requestToSend: false });
+  await sleep(80);
 }
 
 async function safeCloseTransport(transport: any) {
@@ -400,24 +330,8 @@ async function initializeEsp32OnPort(port: any, epoch: number): Promise<'connect
   deviceInfo.value = null;
   detectedChip.value = '';
 
-  // Phase 1: Fast WRSD/2 check (only ESP32-S3 speaks WRSD/2; Himax stays silent).
-  connectionPhase.value = 'probing';
-  connectionHint.value = t('正在识别 ESP32-S3 并读取当前版本…', 'Probing ESP32-S3 and reading version…');
-  const probed = await probeWrsdOnce(port, 750);
-  if (epoch !== connectionEpoch) return 'aborted';
-
-  if (probed) {
-    deviceInfo.value = probed;
-    appendLog(
-      t(
-        `已识别 ESP32-S3：当前头部 ${probed.firmwareVersion ?? '未知'}，底盘 STM32 ${probed.stm32Version ?? '未知'}${probed.stm32Dirty ? '（待修复）' : ''}`,
-        `Identified ESP32-S3: head ${probed.firmwareVersion ?? 'unknown'}, STM32 ${probed.stm32Version ?? 'unknown'}${probed.stm32Dirty ? ' (dirty)' : ''}`,
-      ),
-    );
-  }
-
-  // Phase 2: Handshake with ROM bootloader. Use fast 3-attempt probe when WRSD/2 didn't answer
-  // so picking the Himax port fails in ~3 seconds instead of waiting 15+ seconds.
+  // Handshake directly with ROM bootloader (3 attempts fails fast on Himax in ~3s while
+  // connecting reliably to ESP32-S3 on attempt 1–2 without extra open/close reset cycles).
   connectionPhase.value = 'connecting';
   connectionHint.value = t('正在校验芯片型号（仅允许 ESP32-S3）…', 'Verifying chip (ESP32-S3 only)…');
 
@@ -440,15 +354,16 @@ async function initializeEsp32OnPort(port: any, epoch: number): Promise<'connect
       },
     });
 
-    await loader.detectChip('default_reset', probed ? 7 : 3);
+    await loader.detectChip('default_reset', 3);
     if (epoch !== connectionEpoch) {
+      await hardResetPort(port, transport).catch(() => {});
       await safeCloseTransport(transport);
       return 'aborted';
     }
 
     const chipName = String(loader.chip?.CHIP_NAME || '');
     if (chipName !== 'ESP32-S3') {
-      await loader.after('hard_reset').catch(() => {});
+      await hardResetPort(port, transport).catch(() => {});
       await safeCloseTransport(transport);
       return 'not_esp32';
     }
@@ -541,23 +456,7 @@ async function connectRobot(forcePicker = false) {
             `Found ${authorized.length} authorized port(s); auto-detecting ESP32-S3…`,
           ),
         );
-        // Prefer any port that responds to non-resetting WRSD/2 HELLO first.
-        let ordered = authorized;
-        if (authorized.length > 1) {
-          connectionPhase.value = 'probing';
-          connectionHint.value = t('正在自动筛选 ESP32-S3 串口…', 'Auto-identifying ESP32-S3 port…');
-          const wrsdMatched: any[] = [];
-          const others: any[] = [];
-          for (const candidate of authorized) {
-            const info = await probeWrsdOnce(candidate, 550);
-            if (epoch !== connectionEpoch) return;
-            if (info) wrsdMatched.push(candidate);
-            else others.push(candidate);
-          }
-          ordered = [...wrsdMatched, ...others];
-        }
-
-        for (const candidate of ordered) {
+        for (const candidate of authorized) {
           const outcome = await initializeEsp32OnPort(candidate, epoch);
           if (outcome === 'connected' || outcome === 'aborted') return;
           if (outcome === 'busy') {
@@ -634,8 +533,8 @@ async function disconnectPort(silent = false) {
     connectionHint.value = t('正在重启设备并断开串口…', 'Resetting device and disconnecting…');
   }
   try {
-    if (loader) {
-      await loader.after('hard_reset').catch(() => {});
+    if (transport?.device) {
+      await hardResetPort(transport.device, transport).catch(() => {});
     }
   } finally {
     await safeCloseTransport(transport);
@@ -720,60 +619,184 @@ async function verifyAssetSha256(release: ReleaseEntry, bytes: Uint8Array) {
   appendLog(t(`SHA-256 校验通过：${release.assetName}`, `SHA-256 verified: ${release.assetName}`));
 }
 
-async function waitForStm32SyncAfterReboot(port: any, expectedStm32Version: string) {
+async function waitForBootAndStm32Sync(port: any, expectedStm32Version: string) {
   const normalizedExpected = expectedStm32Version
     ? `v${expectedStm32Version.replace(/^[vV]+/, '')}`
     : '';
-  const deadline = Date.now() + 35_000;
-  let seenRunning = false;
-  let lastInfo: DeviceInfo | null = null;
+  const deadline = Date.now() + 28_000;
 
-  statusHeadline.value = t('ESP32 已重启，等待底盘 STM32 自动同步…', 'ESP32 rebooted; waiting for chassis STM32 sync…');
-  statusDetail.value = t('约需 10 秒，请保持 USB 与底座连接，不要断电。', 'Takes ~10 seconds. Keep USB and base connected.');
-  progressPercent.value = 85;
-  await sleep(1800);
+  statusHeadline.value = t('正在重启 ESP32 并等待底盘 STM32 同步…', 'Rebooting ESP32 and monitoring chassis STM32 sync…');
+  statusDetail.value = t('约需 5~15 秒，请保持 USB 与底座连接，不要断电。', 'Takes ~5–15 seconds. Keep USB and base connected.');
+  progressPercent.value = 86;
 
-  while (Date.now() < deadline) {
-    const info = await probeWrsdOnce(port, 900);
-    if (!info) {
-      await sleep(500);
-      continue;
-    }
-    lastInfo = info;
-    const syncState = info.stm32SyncState;
-    const syncPct = info.stm32SyncPercent || 0;
+  let opened = false;
+  let reader: any = null;
+  let bootedFirmware: string | null = null;
+  let confirmedStm32: string | null = null;
+  let confirmedStm32Dirty = false;
+  let sawScreenReady = false;
 
-    if (syncState === 'running') {
-      seenRunning = true;
-      progressPercent.value = Math.min(98, 85 + Math.round((13 * syncPct) / 100));
-      statusHeadline.value = t(`正在自动同步底盘 STM32：${syncPct}%`, `Syncing chassis STM32: ${syncPct}%`);
-      await sleep(450);
-      continue;
+  try {
+    // Open the port ONCE and keep it open throughout boot + STM32 sync (never reopen in a loop,
+    // which would repeatedly toggle CH342 DTR/RTS and boot-loop the ESP32-S3!).
+    await port.open({ baudRate: 115200 });
+    opened = true;
+    await hardResetPort(port);
+
+    if (!port.readable) {
+      return { status: 'unconfirmed' as const, info: null };
     }
 
-    if (syncState === 'failed') {
-      return { status: 'failed' as const, info };
+    reader = port.readable.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    const deadlineTimer = setTimeout(() => {
+      reader?.cancel?.().catch(() => {});
+    }, 28_000);
+
+    try {
+      while (Date.now() < deadline) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          const event = parseBootLogLine(line);
+          if (!event) continue;
+
+          if (event.type === 'esp_version') {
+            bootedFirmware = event.version;
+            progressPercent.value = Math.max(progressPercent.value, 89);
+            statusHeadline.value = t(
+              `ESP32 已重启进入 ${event.version}，正在核对底盘 STM32…`,
+              `ESP32 booted ${event.version}; checking chassis STM32…`,
+            );
+            appendLog(t(`重启成功：ESP32 已运行 ${event.version}`, `Boot verified: ESP32 running ${event.version}`));
+          } else if (event.type === 'screen_ready') {
+            sawScreenReady = true;
+            progressPercent.value = Math.max(progressPercent.value, 91);
+          } else if (event.type === 'stm32_sync_started') {
+            progressPercent.value = Math.max(progressPercent.value, 93);
+            statusHeadline.value = t('正在自动同步底盘 STM32 固件（约 10 秒）…', 'Auto-syncing chassis STM32 firmware (~10s)…');
+            appendLog(t('ESP32 已开始通过底座触点自动同步底盘 STM32…', 'ESP32 started offline UART2 STM32 sync…'));
+          } else if (event.type === 'stm32_already_clean') {
+            confirmedStm32 = event.stm32Version;
+            confirmedStm32Dirty = false;
+            appendLog(t(`底盘 STM32 已是最新干净版 ${event.stm32Version}。`, `Chassis STM32 already clean at ${event.stm32Version}.`));
+          } else if (event.type === 'stm32_build_info') {
+            confirmedStm32 = event.stm32Version;
+            confirmedStm32Dirty = Boolean(event.stm32Dirty);
+            appendLog(
+              t(
+                `已读取底盘 STM32 版本：${event.stm32Version}${event.stm32Dirty ? '（待修复）' : '（干净版）'}`,
+                `Chassis STM32 reported: ${event.stm32Version}${event.stm32Dirty ? ' (dirty)' : ' (clean)'}`,
+              ),
+            );
+          } else if (event.type === 'stm32_sync_failed') {
+            appendLog(`STM32 sync warning: ${event.detail}`);
+            return {
+              status: 'failed' as const,
+              info: {
+                firmwareVersion: bootedFirmware,
+                stm32Version: confirmedStm32,
+                stm32Commit: null,
+                stm32Dirty: confirmedStm32Dirty,
+                stm32SyncState: 'failed',
+                stm32SyncPercent: 0,
+                supportsStm32Staged: true,
+                sdState: null,
+                capabilities: [],
+              } as DeviceInfo,
+            };
+          } else if (event.type === 'wrsd_ready' && event.info) {
+            const info = event.info as DeviceInfo;
+            if (info.firmwareVersion) bootedFirmware = info.firmwareVersion;
+            if (info.stm32Version) {
+              confirmedStm32 = info.stm32Version;
+              confirmedStm32Dirty = info.stm32Dirty;
+            }
+            if (info.stm32SyncState === 'running') {
+              progressPercent.value = Math.min(98, 88 + Math.round((10 * (info.stm32SyncPercent || 0)) / 100));
+              statusHeadline.value = t(`正在自动同步底盘 STM32：${info.stm32SyncPercent}%`, `Syncing chassis STM32: ${info.stm32SyncPercent}%`);
+            } else if (info.stm32SyncState === 'failed') {
+              return { status: 'failed' as const, info };
+            }
+          }
+
+          const stm32Matches =
+            Boolean(confirmedStm32) &&
+            !confirmedStm32Dirty &&
+            (!normalizedExpected || confirmedStm32 === normalizedExpected);
+          if (stm32Matches && (bootedFirmware || sawScreenReady)) {
+            return {
+              status: 'synced' as const,
+              info: {
+                firmwareVersion: bootedFirmware,
+                stm32Version: confirmedStm32,
+                stm32Commit: null,
+                stm32Dirty: false,
+                stm32SyncState: 'done',
+                stm32SyncPercent: 100,
+                supportsStm32Staged: true,
+                sdState: null,
+                capabilities: [],
+              } as DeviceInfo,
+            };
+          }
+        }
+      }
+    } finally {
+      clearTimeout(deadlineTimer);
     }
 
-    if (normalizedExpected && info.stm32Version === normalizedExpected && !info.stm32Dirty) {
-      return { status: 'synced' as const, info };
+    return {
+      status: bootedFirmware ? ('booted' as const) : ('unconfirmed' as const),
+      info: bootedFirmware
+        ? ({
+            firmwareVersion: bootedFirmware,
+            stm32Version: confirmedStm32,
+            stm32Commit: null,
+            stm32Dirty: confirmedStm32Dirty,
+            stm32SyncState: null,
+            stm32SyncPercent: 0,
+            supportsStm32Staged: true,
+            sdState: null,
+            capabilities: [],
+          } as DeviceInfo)
+        : null,
+    };
+  } catch {
+    return { status: 'unconfirmed' as const, info: null };
+  } finally {
+    if (reader) {
+      try {
+        await reader.cancel();
+      } catch {
+        // ignore
+      }
+      try {
+        reader.releaseLock();
+      } catch {
+        // ignore
+      }
     }
-
-    if (
-      syncState === 'done' &&
-      (!normalizedExpected || (info.stm32Version === normalizedExpected && !info.stm32Dirty))
-    ) {
-      return { status: 'synced' as const, info };
+    if (opened) {
+      try {
+        await port.setSignals({ dataTerminalReady: false, requestToSend: false });
+      } catch {
+        // ignore
+      }
+      try {
+        await port.close();
+      } catch {
+        // ignore
+      }
     }
-
-    if (!seenRunning && !info.supportsStm32Staged) {
-      return { status: 'unsupported' as const, info };
-    }
-
-    await sleep(500);
   }
-
-  return { status: 'unconfirmed' as const, info: lastInfo };
 }
 
 async function startFlashing() {
@@ -893,7 +916,7 @@ async function startFlashing() {
     if (epoch !== connectionEpoch) return;
     appendLog(t('ESP32-S3 写入与硬件 MD5 校验全部通过，正在重启设备…', 'ESP32-S3 write and hardware MD5 verification succeeded. Rebooting…'));
 
-    await loader.after('hard_reset').catch(() => {});
+    await hardResetPort(port, transport).catch(() => {});
     await safeCloseTransport(transport);
 
     espLoader = null;
@@ -902,7 +925,7 @@ async function startFlashing() {
     connectionPhase.value = 'idle';
 
     flashPhase.value = 'syncing';
-    const syncResult = await waitForStm32SyncAfterReboot(port, stm32Meta.version);
+    const syncResult = await waitForBootAndStm32Sync(port, stm32Meta.version);
     serialPort = null;
     if (syncResult.info) {
       deviceInfo.value = syncResult.info;
@@ -913,10 +936,10 @@ async function startFlashing() {
       flashPhase.value = 'done';
       statusHeadline.value = t('全部烧录与底盘同步已完成！', 'Flashing and chassis STM32 sync complete!');
       statusDetail.value = t(
-        `当前头部固件：${syncResult.info?.firmwareVersion ?? jobyPkg?.metadata?.version ?? '最新'} · 底盘 STM32：${syncResult.info?.stm32Version ?? stm32Meta.displayVersion}`,
-        `ESP32: ${syncResult.info?.firmwareVersion ?? jobyPkg?.metadata?.version ?? 'Latest'} · Chassis STM32: ${syncResult.info?.stm32Version ?? stm32Meta.displayVersion}`,
+        `已确认开机运行：头部 ${syncResult.info?.firmwareVersion ?? jobyPkg?.metadata?.version ?? '最新'} · 底盘 STM32 ${syncResult.info?.stm32Version ?? stm32Meta.displayVersion}`,
+        `Boot verified: ESP32 ${syncResult.info?.firmwareVersion ?? jobyPkg?.metadata?.version ?? 'Latest'} · Chassis STM32 ${syncResult.info?.stm32Version ?? stm32Meta.displayVersion}`,
       );
-      appendLog(t('底盘 STM32 同步已确认完成。', 'Chassis STM32 sync confirmed complete.'));
+      appendLog(t('新固件开机与底盘 STM32 同步已全部确认完成。', 'New firmware boot and chassis STM32 sync confirmed complete.'));
     } else if (syncResult.status === 'failed') {
       progressPercent.value = 100;
       flashPhase.value = 'warning';
@@ -926,23 +949,23 @@ async function startFlashing() {
         'Check that the robot head is seated firmly on the base contacts, reconnect USB, and flash again.',
       );
       appendLog(t('警告：设备回报底盘 STM32 同步失败。', 'Warning: device reported STM32 sync failure.'));
-    } else if (syncResult.status === 'unsupported') {
+    } else if (syncResult.status === 'booted') {
       progressPercent.value = 100;
-      flashPhase.value = 'warning';
-      statusHeadline.value = t('当前头部固件版本过旧，未触发底盘自动同步', 'Current head firmware is too old for staged STM32 sync');
+      flashPhase.value = 'done';
+      statusHeadline.value = t('新固件已写入并成功开机！', 'Firmware flashed and booted!');
       statusDetail.value = t(
-        '请重新连接串口，选择「一键更新 JOBY 固件 + 底盘 STM32」完成升级。',
-        'Reconnect USB and choose "Update JOBY Firmware + Chassis STM32" to upgrade both together.',
+        `头部已运行 ${syncResult.info?.firmwareVersion ?? jobyPkg?.metadata?.version ?? '最新'}；若机器未放在底座上，放回底座即可自动完成底盘检查。`,
+        `ESP32 is running ${syncResult.info?.firmwareVersion ?? jobyPkg?.metadata?.version ?? 'latest'}; place the head on its base if it was detached so chassis sync can complete.`,
       );
     } else {
       progressPercent.value = 100;
       flashPhase.value = 'done';
       statusHeadline.value = t('固件已写入并通过校验！', 'Firmware written and verified!');
       statusDetail.value = t(
-        '浏览器未能自动回读重启后的底盘进度；请保持机器放在底座上并观察屏幕约 10 秒，等待底盘自动完成同步。',
-        'Browser could not re-read post-reboot serial status; keep the robot on its base and watch the screen for ~10 seconds as the chassis sync finishes automatically.',
+        '设备已发送硬复位指令；请观察机器人屏幕亮起并保持放在底座上约 10 秒完成底盘同步。如屏幕未亮，可短按一次侧面旋钮或拔插 USB 线。',
+        'Hard reset was sent; watch the screen turn on and keep the robot on its base for ~10s for chassis sync. If needed, unplug and replug USB.',
       );
-      appendLog(t('写入校验已完成；未读到重启后的 WRSD/2 状态，请以机器人屏幕提示为准。', 'Write verified; post-reboot WRSD/2 status unconfirmed—watch robot screen.'));
+      appendLog(t('写入校验已完成；未回读到重启日志，请以机器人屏幕显示为准。', 'Write verified; boot log not captured—check robot screen.'));
     }
   } catch (err: any) {
     await safeCloseTransport(transport);

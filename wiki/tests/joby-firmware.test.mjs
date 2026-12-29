@@ -14,6 +14,7 @@ import {
   isAllowedJobyProxyTarget,
   lookupSha256,
   md5Hex,
+  parseBootLogLine,
   parseFlashArgs,
   parseJobyFirmwareZip,
   parsePartitionTable,
@@ -279,4 +280,27 @@ test('parseWrsdReadyLine and checkStm32OnlyCompatibility parse device status acc
   const oldInfo = parseWrsdReadyLine(oldLine);
   assert.equal(oldInfo.supportsStm32Staged, false);
   assert.equal(checkStm32OnlyCompatibility(oldInfo, '2.3.4').compatible, false);
+});
+
+test('parseBootLogLine recognizes ESP32 boot version, screen ready, and STM32 build/sync events', () => {
+  assert.deepEqual(
+    parseBootLogLine('I (1021) MAIN: Firmware version: project=Watcher-AIChat version=v2.3.12-joby idf=v6.0.2'),
+    { type: 'esp_version', version: 'v2.3.12-joby' },
+  );
+  assert.deepEqual(
+    parseBootLogLine('I (1698) MAIN: Boot first frame flushed successfully; backlight enabled at 100%'),
+    { type: 'screen_ready' },
+  );
+  assert.deepEqual(
+    parseBootLogLine('I (4159) MCU_OBS: evt=stm32_build_info fw=0.1.8 hw=1 branch=dev commit=9d9a84736043 dirty=0'),
+    { type: 'stm32_build_info', stm32Version: 'v0.1.8', stm32Dirty: false },
+  );
+  assert.deepEqual(
+    parseBootLogLine('I (5100) SU: Staged STM32 v0.1.8 (9d9a8473) already active and clean; clearing stmota header'),
+    { type: 'stm32_already_clean', stm32Version: 'v0.1.8' },
+  );
+  assert.equal(
+    parseBootLogLine('W (5200) SU: Staged STM32 power gate not satisfied; clearing stmota header').type,
+    'stm32_sync_failed',
+  );
 });
