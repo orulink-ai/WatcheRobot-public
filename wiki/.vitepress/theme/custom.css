@@ -377,7 +377,7 @@ body {
   border: 0;
   border-radius: 0;
   background: transparent;
-  scroll-margin-top: calc(var(--vp-nav-height) + 20px);
+  scroll-margin-top: calc(var(--vp-nav-height) + 64px);
 }
 .vp-doc .faq-group details + details {
   border-top: 1px solid var(--vp-c-divider);
@@ -438,8 +438,16 @@ body {
 .vp-doc .faq-group details > :last-child {
   margin-bottom: 16px;
 }
-.vp-doc .faq-group details p strong {
+.vp-doc .faq-group details p strong,
+.vp-doc .faq-group details li strong {
   color: var(--vp-c-text-1);
+}
+@media (forced-colors: active) {
+  .vp-doc .faq-group summary::before,
+  .vp-doc .faq-group details[open] > summary::before {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
 }
 @media (max-width: 640px) {
   .vp-doc .faq-group summary {
@@ -455,11 +463,6 @@ body {
   .vp-doc .faq-group details > ul,
   .vp-doc .faq-group details > ol {
     padding-left: 34px;
-  }
-}
-@media print {
-  .vp-doc .faq-group details > :not(summary) {
-    display: block !important;
   }
 }
 .vp-doc h1, .vp-doc h2, .vp-doc h3, .VPNavBarTitle .title { letter-spacing: 0; }

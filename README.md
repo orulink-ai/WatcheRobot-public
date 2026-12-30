@@ -10,7 +10,7 @@ WatcheRobot is a programmable desktop robot for desktop companionship, interacti
 
 - **Express**: animations, code-generated expressions, head pan and tilt, light colors and effects, sounds, and audio playback.
 - **Sense**: photos, microphone capture, back touch, screen taps, and roller input.
-- **Interact**: face tracking, recording, and real-time audio/video; voice conversations connect AI services through an application.
+- **Interact**: face tracking and recording; voice conversations connect AI services through an application.
 - **Create**: build computer-side applications with the Python SDK, connect local or external tools via Custom MCP, explore device-side logic with the C SDK, or assemble your own robot from published files.
 
 [Explore all capabilities and APIs](wiki/guides/en/products/watcherobot/capabilities.md)

@@ -57,7 +57,7 @@ WatcheRobot 目前**仅支持 2.4 GHz 频段 Wi-Fi，不支持 5 GHz**。若连�
 
 当前内置 AI 对话模式**暂不支持通过语音直接打断**（非全双工语音）。如果需要中止机器人正在播报的内容，**轻触机器人屏幕**即可立即打断。
 
-相关文档：[设备使用指南 · 基本操作](device-guide.md)。
+相关文档：[设备使用指南 · 基本操作](device-guide.md#controls)。
 
 </details>
 <details id="q-camera-video">

@@ -57,7 +57,7 @@ Voice latency or stuttering is usually caused by local Wi-Fi signal quality, rou
 
 The built-in AI Chat mode **does not currently support voice barge-in** (half-duplex audio). To stop an ongoing response immediately, **tap the robot's screen**.
 
-See also: [Device Guide · Controls](device-guide.md).
+See also: [Device Guide · Controls](device-guide.md#controls).
 
 </details>
 <details id="q-camera-video">

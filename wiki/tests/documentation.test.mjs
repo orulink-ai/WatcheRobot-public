@@ -619,7 +619,7 @@ test('Q&A page under Support and contribution is bilingual, Markdown-native, and
   }
   assert.deepEqual(zhIds, enIds, 'ZH and EN Q&A details IDs must match 1:1');
 
-  // Unified RTC policy across capabilities & voice guides.
+  // Unified RTC policy across capabilities, voice, and homepage guides.
   for (const path of [
     'wiki/guides/products/watcherobot/capabilities.md',
     'wiki/guides/en/products/watcherobot/capabilities.md',
@@ -634,11 +634,17 @@ test('Q&A page under Support and contribution is bilingual, Markdown-native, and
     const voice = await read(path);
     assert.doesNotMatch(voice, /\bRTC\b/, path);
   }
+  assert.doesNotMatch(await read('README_zh.md'), /实时音视频/);
+  assert.doesNotMatch(await read('README.md'), /real-time audio\/video/i);
 
   const css = await read('wiki/.vitepress/theme/custom.css');
   assert.match(css, /\.vp-doc \.faq-group\s*\{/);
   assert.match(css, /\.vp-doc \.faq-group details\[open\] > summary::before/);
-  assert.match(css, /@media print/);
+  assert.match(css, /@media \(forced-colors: active\)/);
+  const themeEntry = await read('wiki/.vitepress/theme/index.ts');
+  assert.match(themeEntry, /wrDetailsEnhance/);
+  assert.match(themeEntry, /beforeprint/);
+  assert.match(themeEntry, /afterprint/);
 });
 
 test('generated pages keep internal page and asset links resolvable in both languages', async () => {

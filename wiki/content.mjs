@@ -135,13 +135,15 @@ export async function generate(sourceRoot, destination, ref = 'main', options = 
       await promisify(execFile)(process.env.PYTHON ?? 'python3', [join(root, 'wiki/package_skill.py'), skillDir, join(destination, 'public/downloads', `${skill}.zip`)]);
     }
   }
+  const hasFavicon = await exists(join(sourceRoot, 'docs/images/brand/favicon.ico'));
+  const redirectIconTag = hasFavicon ? '<link rel="icon" href="/favicon.ico">' : '';
   const catalog = [];
   for(const source of sources) {
     if (redirects.has(source)) {
       const {route, target} = redirects.get(source);
       const output = join(destination, 'public', route + (route.endsWith('/') ? 'index.html' : '.html'));
       await mkdir(dirname(output), {recursive:true});
-      await writeFile(output, `<!doctype html><html lang="${route.startsWith('/en/') ? 'en' : 'zh-CN'}"><head><meta charset="utf-8"><link rel="icon" href="/favicon.ico"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=${target}"><link rel="canonical" href="${target}"><title>${route.startsWith('/en/') ? 'Page moved' : '页面已合并'}</title></head><body><a href="${target}">${route.startsWith('/en/') ? 'Continue to the consolidated guide' : '前往合并后的指引'}</a></body></html>`);
+      await writeFile(output, `<!doctype html><html lang="${route.startsWith('/en/') ? 'en' : 'zh-CN'}"><head><meta charset="utf-8">${redirectIconTag}<meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=${target}"><link rel="canonical" href="${target}"><title>${route.startsWith('/en/') ? 'Page moved' : '页面已合并'}</title></head><body><a href="${target}">${route.startsWith('/en/') ? 'Continue to the consolidated guide' : '前往合并后的指引'}</a></body></html>`);
       continue;
     }
     const content = await readFile(join(sourceRoot, source), 'utf8');
@@ -155,7 +157,7 @@ export async function generate(sourceRoot, destination, ref = 'main', options = 
     try { await cp(join(sourceRoot, asset), join(destination, 'public/media', asset), {recursive:true}); }
     catch(error) { if(error.code !== 'ENOENT') throw error; }
   }
-  if (await exists(join(sourceRoot, 'docs/images/brand/favicon.ico'))) {
+  if (hasFavicon) {
     await cp(join(sourceRoot, 'docs/images/brand/favicon.ico'), join(destination, 'public/favicon.ico'));
   }
   const downloads = options.downloads ?? (options.syncDownloads ? await resolveDownloadsManifest() : FALLBACK_DOWNLOADS);

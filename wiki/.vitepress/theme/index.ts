@@ -10,7 +10,10 @@ import "@fontsource-variable/jetbrains-mono";
 import "./custom.css";
 import { setupImageLightbox } from "./image-lightbox";
 
-function setupDetailsHashOpen(router: { onAfterRouteChange?: (to: string) => void }) {
+function setupDetailsEnhancements(router: { onAfterRouteChange?: (to: string) => void | Promise<void> }) {
+  if (typeof document === "undefined" || document.documentElement.dataset.wrDetailsEnhance === "ready") return;
+  document.documentElement.dataset.wrDetailsEnhance = "ready";
+
   const openTargetDetails = () => {
     const rawHash = window.location.hash.replace(/^#/, "");
     if (!rawHash) return;
@@ -21,20 +24,46 @@ function setupDetailsHashOpen(router: { onAfterRouteChange?: (to: string) => voi
       // keep rawHash when percent-encoding is malformed
     }
     const target = document.getElementById(id);
-    if (target instanceof HTMLDetailsElement) {
-      target.open = true;
+    const details = target?.closest("details");
+    if (details) {
+      details.open = true;
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-      target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+      details.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
     }
   };
-  window.addEventListener("hashchange", openTargetDetails);
-  window.addEventListener("popstate", () => requestAnimationFrame(openTargetDetails));
-  const prevAfter = router.onAfterRouteChange;
-  router.onAfterRouteChange = (to: string) => {
-    prevAfter?.(to);
-    requestAnimationFrame(openTargetDetails);
+
+  // Defer past Vue hydration and VitePress's nextTick(() => scrollTo(...)).
+  const scheduleOpen = () => {
+    setTimeout(() => {
+      requestAnimationFrame(() => requestAnimationFrame(openTargetDetails));
+    }, 0);
   };
-  requestAnimationFrame(openTargetDetails);
+
+  window.addEventListener("hashchange", openTargetDetails);
+  window.addEventListener("beforeprint", () => {
+    document.querySelectorAll<HTMLDetailsElement>(".vp-doc .faq-group details:not([open])").forEach(el => {
+      el.open = true;
+      el.dataset.wrPrintOpened = "1";
+    });
+  });
+  window.addEventListener("afterprint", () => {
+    document.querySelectorAll<HTMLDetailsElement>('.vp-doc .faq-group details[data-wr-print-opened="1"]').forEach(el => {
+      el.open = false;
+      delete el.dataset.wrPrintOpened;
+    });
+  });
+
+  const prevAfter = router.onAfterRouteChange;
+  router.onAfterRouteChange = async (to: string) => {
+    await prevAfter?.(to);
+    scheduleOpen();
+  };
+
+  if (document.readyState === "complete") {
+    scheduleOpen();
+  } else {
+    window.addEventListener("load", scheduleOpen, { once: true });
+  }
 }
 
 export default {
@@ -48,7 +77,7 @@ export default {
     context.app.component("JobyFlasher", JobyFlasher);
     if (typeof window !== "undefined") {
       setupImageLightbox(context.router);
-      setupDetailsHashOpen(context.router);
+      setupDetailsEnhancements(context.router);
     }
   },
 };
