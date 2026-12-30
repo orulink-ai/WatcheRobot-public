@@ -537,21 +537,41 @@ test('JOBY Support web flasher page is bilingual, linked from Support and contri
     assert.match(community, /faq\.md/, `${prefix}community.md should link to faq.md`);
     assert.match(community, /joby-support\.md/, `${prefix}community.md should link to joby-support.md`);
   }
-  for (const [path, heading] of [
-    ['wiki/guides/products/watcherobot/faq.md', '# 常见问题（Q&A）'],
-    ['wiki/guides/en/products/watcherobot/faq.md', '# Frequently Asked Questions (Q&A)'],
+  for (const [path, switcher, heading] of [
+    ['wiki/guides/products/watcherobot/faq.md', '[English](../../en/products/watcherobot/faq.md) | 简体中文', '# 常见问题（Q&A）'],
+    ['wiki/guides/en/products/watcherobot/faq.md', 'English | [简体中文](../../../products/watcherobot/faq.md)', '# Frequently Asked Questions (Q&A)'],
   ]) {
     const faq = await read(path);
+    assert.ok(faq.startsWith(switcher), path);
     assert.match(faq, new RegExp(`^${heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'), path);
     assert.deepEqual(
       [...faq.matchAll(/^## .+\{#([^}]+)\}/gm)].map(m => m[1]),
       ['getting-started', 'capabilities', 'development', 'open-source'],
       path,
     );
-    assert.match(faq, /2\.4 GHz/, path);
-    assert.match(faq, /5V \/ 2A/, path);
-    assert.match(faq, /MCP/, path);
-    assert.doesNotMatch(faq, /feishu\.cn|larksuite\.com|3\.cn\/|@[a-z0-9.-]+\.[a-z]{2,}/i, `${path} must remain clean of internal/private info`);
+    assert.match(faq, /<FaqCenter\s+category="getting-started"/, path);
+    assert.match(faq, /<FaqCenter\s+category="open-source"/, path);
+  }
+  const faqComponent = await read('wiki/.vitepress/theme/FaqCenter.vue');
+  assert.match(faqComponent, /faq-group-box/);
+  assert.match(faqComponent, /faq-caret/);
+  assert.match(faqComponent, /grid-template-rows:\s*1fr/);
+  assert.match(faqComponent, /prefers-reduced-motion/);
+  const { FAQ_CATEGORIES, FAQ_ITEMS } = await import('../faq-data.mjs');
+  const categoryIds = new Set(FAQ_CATEGORIES.map(c => c.id));
+  assert.ok(FAQ_ITEMS.length >= 12);
+  const seenFaqIds = new Set();
+  const faqText = JSON.stringify(FAQ_ITEMS);
+  assert.match(faqText, /2\.4 GHz/);
+  assert.match(faqText, /5V \/ 2A/);
+  assert.match(faqText, /MCP/);
+  assert.doesNotMatch(faqText, /feishu\.cn|larksuite\.com|3\.cn\/|@[a-z0-9.-]+\.[a-z]{2,}/i, 'faq-data.mjs must remain clean of internal/private info');
+  for (const item of FAQ_ITEMS) {
+    assert.ok(!seenFaqIds.has(item.id), `duplicate FAQ id: ${item.id}`);
+    seenFaqIds.add(item.id);
+    assert.ok(categoryIds.has(item.category), `unknown FAQ category: ${item.category}`);
+    assert.ok(item.zh.question && item.zh.summary && item.zh.paragraphs.length > 0, `incomplete zh FAQ: ${item.id}`);
+    assert.ok(item.en.question && item.en.summary && item.en.paragraphs.length > 0, `incomplete en FAQ: ${item.id}`);
   }
   const flasher = await read('wiki/.vitepress/theme/JobyFlasher.vue');
   assert.doesNotMatch(flasher, /本地固件包|Local Files|type="file"/);
@@ -603,6 +623,15 @@ test('generated pages keep internal page and asset links resolvable in both lang
     const catalog = await generate(root, output, 'main');
     await access(resolve(output, 'public/favicon.ico'));
     const routes = new Set(catalog.map(page => page.route));
+    const { FAQ_ITEMS } = await import('../faq-data.mjs');
+    for (const item of FAQ_ITEMS) {
+      for (const locale of ['zh', 'en']) {
+        for (const link of item[locale].links || []) {
+          const targetRoute = link.to.split(/[?#]/)[0];
+          assert.ok(routes.has(targetRoute), `FAQ ${item.id} (${locale}) -> ${link.to}`);
+        }
+      }
+    }
     for (const page of catalog) {
       const file = resolve(output, '.' + page.route + (page.route.endsWith('/') ? 'index.md' : '.md'));
       const content = (await readFile(file, 'utf8')).replace(/```[\s\S]*?```/g, '');

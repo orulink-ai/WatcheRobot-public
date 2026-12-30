@@ -4,6 +4,7 @@ import MarketplacePrompt from "./MarketplacePrompt.vue";
 import McpPrompt from "./McpPrompt.vue";
 import SoftwareDownload from "./SoftwareDownload.vue";
 import JobyFlasher from "./JobyFlasher.vue";
+import FaqCenter from "./FaqCenter.vue";
 import "@fontsource-variable/noto-sans-sc";
 import "@fontsource-variable/jetbrains-mono";
 
@@ -19,6 +20,7 @@ export default {
     context.app.component("McpPrompt", McpPrompt);
     context.app.component("SoftwareDownload", SoftwareDownload);
     context.app.component("JobyFlasher", JobyFlasher);
+    context.app.component("FaqCenter", FaqCenter);
     if (typeof window !== "undefined") setupImageLightbox(context.router);
   },
 };
