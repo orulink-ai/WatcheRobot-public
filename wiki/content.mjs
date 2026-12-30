@@ -155,6 +155,9 @@ export async function generate(sourceRoot, destination, ref = 'main', options = 
     try { await cp(join(sourceRoot, asset), join(destination, 'public/media', asset), {recursive:true}); }
     catch(error) { if(error.code !== 'ENOENT') throw error; }
   }
+  if (await exists(join(sourceRoot, 'docs/images/brand/favicon.ico'))) {
+    await cp(join(sourceRoot, 'docs/images/brand/favicon.ico'), join(destination, 'public/favicon.ico'));
+  }
   const downloads = options.downloads ?? (options.syncDownloads ? await resolveDownloadsManifest() : FALLBACK_DOWNLOADS);
   await writeFile(join(destination, 'downloads.json'), JSON.stringify(downloads, null, 2) + '\n');
   await writeFile(join(destination, 'catalog.json'), JSON.stringify(catalog, null, 2));

@@ -407,14 +407,30 @@ test('home puts the product image first and capability overview leads straight t
   }
 });
 
-test('Wiki brand uses the original ORULINK logo and links to the official website', async () => {
+test('Wiki brand uses the original ORULINK logo, tab favicons, and links to the official website', async () => {
   const config = await read('wiki/.vitepress/config.mts');
   assert.match(config, /siteTitle:\s*false/);
   assert.match(config, /logo:\s*\{\s*src:\s*'\/media\/docs\/images\/brand\/orulink-logo\.png',\s*alt:\s*'ORULINK'/);
   assert.match(config, /logoLink:\s*\{\s*link:\s*websiteUrl,\s*target:\s*'_self'/);
   assert.match(config, /process\.env\.WIKI_WEBSITE_URL\s*\?\?\s*'https:\/\/orulink\.ai\/'/);
+  for (const href of [
+    '/media/docs/images/brand/orulink-favicon.svg',
+    '/media/docs/images/brand/orulink-favicon-32.png',
+    '/favicon.ico',
+    '/media/docs/images/brand/orulink-apple-touch-icon.png',
+  ]) {
+    assert.ok(config.includes(href), `config.mts missing favicon link ${href}`);
+  }
   const logo = await readFile(resolve(root, 'docs/images/brand/orulink-logo.png'));
   assert.deepEqual([...logo.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  const faviconSvg = await read('docs/images/brand/orulink-favicon.svg');
+  assert.match(faviconSvg, /^<svg\b[^>]*viewBox="0 0 64 64"/);
+  for (const pngFile of ['docs/images/brand/orulink-favicon-32.png', 'docs/images/brand/orulink-apple-touch-icon.png']) {
+    const buf = await readFile(resolve(root, pngFile));
+    assert.deepEqual([...buf.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10], pngFile);
+  }
+  const faviconIco = await readFile(resolve(root, 'docs/images/brand/favicon.ico'));
+  assert.deepEqual([...faviconIco.subarray(0, 6)], [0, 0, 1, 0, 1, 0]);
   const css = await read('wiki/.vitepress/theme/custom.css');
   assert.doesNotMatch(css, /\.VPNavBarTitle \.title::before/);
   assert.match(css, /\.dark \.VPNavBarTitle \.logo\s*\{[^}]*invert\(1\)/s);
@@ -568,6 +584,7 @@ test('generated pages keep internal page and asset links resolvable in both lang
   const output = await mkdtemp(resolve(tmpdir(), 'watche-doc-links-'));
   try {
     const catalog = await generate(root, output, 'main');
+    await access(resolve(output, 'public/favicon.ico'));
     const routes = new Set(catalog.map(page => page.route));
     for (const page of catalog) {
       const file = resolve(output, '.' + page.route + (page.route.endsWith('/') ? 'index.md' : '.md'));

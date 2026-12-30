@@ -18,7 +18,19 @@ export default defineConfig({
   appearance:'dark',
   head:[
     ['meta', {name:'theme-color', content:'#050505'}],
-    // Older source snapshots may not include the website font assets.
+    // Older source snapshots may not include the website favicon or font assets.
+    ...(existsSync(new URL('../.generated/public/media/docs/images/brand/orulink-favicon.svg', import.meta.url))
+      ? [['link', {rel:'icon', type:'image/svg+xml', href:'/media/docs/images/brand/orulink-favicon.svg'}] as [string, Record<string, string>]]
+      : []),
+    ...(existsSync(new URL('../.generated/public/media/docs/images/brand/orulink-favicon-32.png', import.meta.url))
+      ? [['link', {rel:'icon', type:'image/png', sizes:'32x32', href:'/media/docs/images/brand/orulink-favicon-32.png'}] as [string, Record<string, string>]]
+      : []),
+    ...(existsSync(new URL('../.generated/public/favicon.ico', import.meta.url))
+      ? [['link', {rel:'shortcut icon', href:'/favicon.ico'}] as [string, Record<string, string>]]
+      : []),
+    ...(existsSync(new URL('../.generated/public/media/docs/images/brand/orulink-apple-touch-icon.png', import.meta.url))
+      ? [['link', {rel:'apple-touch-icon', sizes:'180x180', href:'/media/docs/images/brand/orulink-apple-touch-icon.png'}] as [string, Record<string, string>]]
+      : []),
     ...(existsSync(new URL('../.generated/public/media/docs/fonts/brand.css', import.meta.url))
       ? [['link', {rel:'stylesheet', href:'/media/docs/fonts/brand.css'}] as [string, Record<string, string>]]
       : []),
