@@ -141,7 +141,7 @@ export async function generate(sourceRoot, destination, ref = 'main', options = 
       const {route, target} = redirects.get(source);
       const output = join(destination, 'public', route + (route.endsWith('/') ? 'index.html' : '.html'));
       await mkdir(dirname(output), {recursive:true});
-      await writeFile(output, `<!doctype html><html lang="${route.startsWith('/en/') ? 'en' : 'zh-CN'}"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=${target}"><link rel="canonical" href="${target}"><title>${route.startsWith('/en/') ? 'Page moved' : '页面已合并'}</title></head><body><a href="${target}">${route.startsWith('/en/') ? 'Continue to the consolidated guide' : '前往合并后的指引'}</a></body></html>`);
+      await writeFile(output, `<!doctype html><html lang="${route.startsWith('/en/') ? 'en' : 'zh-CN'}"><head><meta charset="utf-8"><link rel="icon" href="/favicon.ico"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=${target}"><link rel="canonical" href="${target}"><title>${route.startsWith('/en/') ? 'Page moved' : '页面已合并'}</title></head><body><a href="${target}">${route.startsWith('/en/') ? 'Continue to the consolidated guide' : '前往合并后的指引'}</a></body></html>`);
       continue;
     }
     const content = await readFile(join(sourceRoot, source), 'utf8');

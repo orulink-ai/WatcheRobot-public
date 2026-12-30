@@ -359,6 +359,109 @@ body {
 @media (max-width: 640px) {
   .community-channels { grid-template-columns: 1fr; }
 }
+
+/* Perplexity Docs–style grouped hairline accordion for Markdown-native <details> FAQs */
+.vp-doc .faq-group {
+  margin: 14px 0 12px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 16px;
+  background: var(--vp-c-bg);
+  overflow: hidden;
+}
+.dark .vp-doc .faq-group {
+  background: var(--vp-c-bg-alt);
+}
+.vp-doc .faq-group details {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  scroll-margin-top: calc(var(--vp-nav-height) + 20px);
+}
+.vp-doc .faq-group details + details {
+  border-top: 1px solid var(--vp-c-divider);
+}
+.vp-doc .faq-group summary {
+  position: relative;
+  display: block;
+  margin: 0;
+  padding: 14px 20px 14px 44px;
+  list-style: none;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--vp-c-text-1);
+  cursor: pointer;
+  transition: background-color var(--wr-motion-fast) var(--wr-motion-ease);
+}
+.vp-doc .faq-group summary::-webkit-details-marker {
+  display: none;
+}
+.vp-doc .faq-group summary::before {
+  content: "";
+  position: absolute;
+  left: 22px;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  margin-top: -4.5px;
+  background: var(--vp-c-text-3);
+  clip-path: polygon(22% 10%, 88% 50%, 22% 90%);
+  transform: rotate(0deg);
+  transition: transform 200ms var(--wr-motion-ease), background-color var(--wr-motion-fast) var(--wr-motion-ease);
+}
+.vp-doc .faq-group details[open] > summary::before {
+  transform: rotate(90deg);
+  background: var(--vp-c-text-1);
+}
+.vp-doc .faq-group summary:hover {
+  background: var(--vp-c-bg-soft);
+}
+.vp-doc .faq-group summary:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: -2px;
+}
+.vp-doc .faq-group details > :not(summary) {
+  margin-top: 0;
+  margin-bottom: 10px;
+  padding-left: 20px;
+  padding-right: 20px;
+  font-size: 14.5px;
+  line-height: 1.72;
+  color: var(--vp-c-text-2);
+}
+.vp-doc .faq-group details > ul,
+.vp-doc .faq-group details > ol {
+  padding-left: 38px;
+}
+.vp-doc .faq-group details > :last-child {
+  margin-bottom: 16px;
+}
+.vp-doc .faq-group details p strong {
+  color: var(--vp-c-text-1);
+}
+@media (max-width: 640px) {
+  .vp-doc .faq-group summary {
+    padding: 13px 16px 13px 38px;
+  }
+  .vp-doc .faq-group summary::before {
+    left: 17px;
+  }
+  .vp-doc .faq-group details > :not(summary) {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .vp-doc .faq-group details > ul,
+  .vp-doc .faq-group details > ol {
+    padding-left: 34px;
+  }
+}
+@media print {
+  .vp-doc .faq-group details > :not(summary) {
+    display: block !important;
+  }
+}
 .vp-doc h1, .vp-doc h2, .vp-doc h3, .VPNavBarTitle .title { letter-spacing: 0; }
 
 .dev-paths {

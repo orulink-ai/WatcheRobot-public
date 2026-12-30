@@ -47,7 +47,7 @@ watcherobot app check .
 watcherobot app run
 ```
 
-Keep the connected robot in Desktop Link. Say a sentence, wait for a reply, then ask a follow-up. The default half-duplex flow is speak → answer → listen again, without voice barge-in. Do not run a competing application using the microphone, speaker, or RTC.
+Keep the connected robot in Desktop Link. Say a sentence, wait for a reply, then ask a follow-up. The default half-duplex flow is speak → answer → listen again, without voice barge-in. Do not run a competing application using the microphone or speaker.
 
 Passing `app check` does not prove cloud access or audible playback. Verify recognized text, model replies, synthesized audio, and physical speaker output separately.
 

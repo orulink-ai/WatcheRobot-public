@@ -16,7 +16,6 @@
 - **触摸与滚轮输入**：接收背部触摸、屏幕点击和滚轮旋转事件。[触摸与滚轮](#inputs)
 - **人脸跟随与预览**：组合相机和云台跟随人脸，读取画面与跟踪状态。[常用组合能力](#composed)
 - **录音录像**：按设备支持的方式录制音频、视频或音视频，并获取录制文件。[常用组合能力](#composed)
-- **实时音视频**：为应用建立 RTC 会话，配合媒体客户端完成通话。[常用组合能力](#composed)
 - **行为与作品播放**：播放已安装的行为、完整作品或表情片段。[常用组合能力](#composed)
 
 ## 云台动作 {#motion}
@@ -59,7 +58,7 @@
 | 11 | 拍照 | `camera.capture`；带反馈另需 `camera.capture.feedback.v1` | `robot.camera.capture()` / `capture_with_feedback()` 获得 JPEG；带反馈拍照同时使用相机、显示和音效，资源冲突时不会自动退化为普通拍照。 |
 | 12 | 端侧视觉 | `vision.inference.v1`；预览另需 `vision.inference.preview.v1` | 查询和选择模型、推理、获取结果与画面。模型以设备目录为准。 |
 
-使用 `robot.vision.models()` 查询实际安装的模型，通过 `robot.vision.start_inference(model_id, preview=True)` 开始推理。模型能力取决于 Himax 配套固件及 ESP32 构建配置；`verified` 不等于准确率保证。相机被跟随、推理、录制或 RTC 视频占用时，先停止原会话再切换。
+使用 `robot.vision.models()` 查询实际安装的模型，通过 `robot.vision.start_inference(model_id, preview=True)` 开始推理。模型能力取决于 Himax 配套固件及 ESP32 构建配置；`verified` 不等于准确率保证。相机被跟随、推理或录制占用时，先停止原会话再切换。
 
 ## 触摸与滚轮 {#inputs}
 
@@ -80,14 +79,11 @@
 | 16 | 人脸跟随 | `robot.face_tracking.start()` / `stop()`；`face_tracking.control.v1` | 占用相机和云台；停止可选择保持位置或回中。 |
 | 17 | 人脸跟随预览 | `robot.face_tracking.open_preview()`；`face_tracking.preview.v1` | 读取画面、人脸框和跟踪状态；退出上下文关闭预览并停止跟随。 |
 | 18 | 录音录像 | `robot.recordings.start()` / `start_host()` | `recording.device.v1` / `recording.host.v1`；音视频需核对 `recording.device.av.v1`，屏幕预览需 `recording.screen_preview.v1`。 |
-| 19 | RTC | `app.rtc.start()` / `stop()` | 视频需 `rtc.video.mjpeg.v1`，全双工音频需 `rtc.audio.full_duplex.v1`；音视频需要两项。 |
-| 20 | 行为、完整作品、表情片段 | `robot.behavior.play()`、`robot.works.play()` / `play_expression()` | 分别检查 `behavior`、`resource.work.play`、`resource.work.expression.play`，使用已安装资源 ID。 |
+| 19 | 行为、完整作品、表情片段 | `robot.behavior.play()`、`robot.works.play()` / `play_expression()` | 分别检查 `behavior`、`resource.work.play`、`resource.work.expression.play`，使用已安装资源 ID。 |
 
 录制下载得到 manifest 和 WREC 分段，转换为 MP4 / WAV 在主机进行。主机录制 `close()` 只关闭本地接收，不能代替设备 `stop()`；提前结束应停止、读到结束帧再关闭。长时主机录制需要每 5 秒心跳，设备不限时录制也需要心跳。请求帧率不是实际帧率保证。
 
-RTC 的 `start()` 只启动会话控制，媒体客户端仍需完成真实 SDP/ICE 信令；不能仅凭调用成功认为已建立通话。`reset()` 只清理本地状态，不能代替 `stop()`。
-
-作品播放只返回命令确认，不提供 Job。ASR、LLM、TTS 和 AI 对话由 Application 组合模型或服务实现，不属于这些硬件原子能力。
+作品播放只返回命令确认，不提供 Job。ASR、LLM、TTS 和 AI 对话由 Application 组合模型或服务实现，不属于这些硬件原子能力。当前固件暂不支持 RTC 实时音视频通话。
 
 ## 在 Application 中查询能力 {#inspect}
 
