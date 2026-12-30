@@ -4,7 +4,7 @@
 
 **推荐新手先用 [AI Agent + Skill 创建第一个应用](../wiki/guides/guide/create-with-agent.md)**；下方为手动安装与开发参考，并非使用 Skill 的必读前置。
 
-本文按 SDK **0.1.12** 核对，支持 Python **3.10–3.12**（推荐 3.11）。公开仓库的 `python-sdk/` 可能固定在较早版本，不代表当前安装包版本。
+Python SDK 支持 Python **3.10–3.12**（推荐 3.11），推荐通过 PyPI 安装最新正式版。
 
 ## 1. 安装 SDK
 
@@ -18,14 +18,7 @@ python -m pip install watcherobot
 watcherobot --version
 ```
 
-使用 [Release](https://github.com/orulink-ai/WatcheRobot-public/releases) 的 `.whl` 时，在同一环境执行 `python -m pip install "下载的完整whl文件路径"`，不要同时安装多份不同来源的 SDK。先确认安装包支持所需接口；升级安装包不等于桌面端正在使用的 Daemon 已升级。
-
-截至 2026-10-15，本次核查的 SDK 最新 GitHub 正式包为 **0.1.11**，源码版本号 **0.1.12 尚无对应正式包**。需要复现本页核对的源码版本（包括新版语音凭据向导）时，先安装 [Git](https://git-scm.com/downloads)，再在专用环境中执行以下命令替代正式包安装；这是固定源码安装，不是正式发行版：
-
-```sh
-python -m pip install "watcherobot @ git+https://github.com/orulink-ai/WatcheRobot_python_sdk.git@cc0a31993b4fe1a607e75ad920ad013e5ddc934a"
-watcherobot --version
-```
+使用 [Releases](https://github.com/orulink-ai/WatcheRobot-public/releases) 中的 `.whl` 安装包时，在同一环境执行 `python -m pip install "下载的完整whl文件路径"`，避免在同一环境中混用不同来源的安装包。如需升级已安装版本，可运行 `python -m pip install --upgrade watcherobot`；由于 Watcher Desktop 使用独立托管的内置运行时，同时使用桌面端时请一并更新 Watcher Desktop。
 
 ## 2. 联网并配对
 
@@ -51,7 +44,7 @@ watcherobot app run
 
 基础模板只建立应用生命周期，不会自动让机器人运动。打开生成的 `app.py`，在 `ApplicationContext.from_environment()` 上下文中使用 `app.robot`；桌面消息使用 `app.desktop`。同步设备调用放到 `asyncio.to_thread(...)` 中，避免阻塞异步通道。
 
-**使用 `watcherobot app run` 启动，不要直接执行 `python app.py`。** Daemon 负责设备连接和应用生命周期，Application 负责业务。`app check` 通过只代表工程检查通过，不代表设备或云模型已验证。
+**使用 `watcherobot app run` 启动，不要直接执行 `python app.py`。** Daemon 负责设备连接和应用生命周期，Application 负责业务。`app check` 用于在本地校验工程结构与配置，启动后请结合机器人实际反馈确认运行效果。
 
 ## 4. 继续开发
 
@@ -59,7 +52,7 @@ watcherobot app run
 - [快速创建语音对话](../wiki/guides/products/watcherobot/voice.md)：内置 voice 模板连接 ASR、LLM 和 TTS。
 - [SDK 与 Application 的关系](../wiki/guides/sdk/index.md)。
 - [应用与固件广场上传指南](../wiki/guides/guide/marketplace.md)：将编写好的软件应用打包、发布并提交审核。
-- [SDK 0.1.12 源码与完整参考](https://github.com/orulink-ai/WatcheRobot_python_sdk/tree/cc0a31993b4fe1a607e75ad920ad013e5ddc934a)。
+- [Python SDK 源码与完整参考](https://github.com/orulink-ai/WatcheRobot_python_sdk)。
 - 需要自定义 MCP 或设备端固件开发，见[开发方式总览](../wiki/guides/guide/develop.md)。
 
 遇到问题，先记录 `watcherobot --version`、`watcherobot daemon status` 和 `watcherobot robot status`。不要反复启动不同版本的 Daemon；停止或切换运行时会影响正在运行的应用。

@@ -11,7 +11,7 @@ Never commit:
 - Wi-Fi SSIDs or passwords
 - API keys, tokens, private keys, or certificates
 - `.env` files or local credential headers
-- private serial-port logs that expose a participant machine, account, or network
+- private serial-port logs that expose a personal machine, account, or network
 - closed-source app, server, or desktop package source code
 
 The repository policy check scans for common secret patterns and private path markers, but contributors are still responsible for reviewing their changes before opening a pull request.
@@ -20,7 +20,7 @@ The repository policy check scans for common secret patterns and private path ma
 
 If the issue can be described without exposing a secret, open a GitHub issue and mark it as security-sensitive in the title or first paragraph.
 
-If the report requires sharing credentials, private logs, or unpublished exploit details, do not paste them into a public issue. Contact the repository maintainers through the organization account or an existing private event support channel, then share only the minimum reproduction data needed.
+If the report requires sharing credentials, private logs, or unpublished exploit details, do not paste them into a public issue. Contact the repository maintainers through the GitHub organization account or a private support channel, then share only the minimum reproduction data needed.
 
 ## Supported Scope
 

@@ -999,14 +999,14 @@ async function waitForBootAndStm32Sync(
           } else if (event.type === 'wrsd_ready' && event.info?.stm32SyncState === 'running') {
             scheduleDeadline(activeSyncExtensionMs);
           } else if (event.type === 'stm32_already_clean') {
-            appendLog(t(`设备确认底盘 STM32 已是干净目标版 ${event.stm32Version}。`, `Device confirmed STM32 already clean at ${event.stm32Version}.`));
+            appendLog(t(`设备确认底盘 STM32 已是目标正式版 ${event.stm32Version}。`, `Device confirmed STM32 is already up to date at ${event.stm32Version}.`));
           } else if (event.type === 'stm32_updated') {
             appendLog(t('设备确认底盘 STM32 更新与校验完成。', 'Device confirmed STM32 update & verification complete.'));
           } else if (event.type === 'stm32_build_info') {
             appendLog(
               t(
-                `读取到底盘 STM32 信息：${event.stm32Version}${event.stm32Dirty ? '（非干净版）' : '（干净版）'}`,
-                `Observed chassis STM32 build info: ${event.stm32Version}${event.stm32Dirty ? ' (dirty)' : ' (clean)'}`,
+                `读取到底盘 STM32 信息：${event.stm32Version}${event.stm32Dirty ? '（非正式构建）' : '（正式构建）'}`,
+                `Observed chassis STM32 build info: ${event.stm32Version}${event.stm32Dirty ? ' (unreleased build)' : ' (release build)'}`,
               ),
             );
           } else if (event.type === 'stm32_sync_failed') {
@@ -1231,11 +1231,11 @@ async function startFlashing() {
       statusHeadline.value = t('全部烧录与底盘同步已确认完成！', 'Flashing & chassis STM32 sync confirmed complete!');
       statusDetail.value = syncResult.stm32Version
         ? t(
-            `实测开机回读：头部 ${syncResult.espVersion} · 底盘 STM32 ${syncResult.stm32Version}（干净版同步完成）`,
-            `Verified read-back: ESP32 ${syncResult.espVersion} · Chassis STM32 ${syncResult.stm32Version} (clean & verified)`,
+            `开机回读确认：头部 ${syncResult.espVersion} · 底盘 STM32 ${syncResult.stm32Version}（已校验同步完成）`,
+            `Verified read-back: ESP32 ${syncResult.espVersion} · Chassis STM32 ${syncResult.stm32Version} (synced & verified)`,
           )
         : t(
-            `实测开机回读：头部 ${syncResult.espVersion} · 底盘 STM32 已完成刷写与芯片端校验`,
+            `开机回读确认：头部 ${syncResult.espVersion} · 底盘 STM32 已完成刷写与芯片端校验`,
             `Verified read-back: ESP32 ${syncResult.espVersion} · Chassis STM32 update & on-device verification complete`,
           );
       appendLog(t('新固件开机版本与底盘 STM32 同步已全部确认。', 'New ESP32 boot version and chassis STM32 sync both confirmed.'));
@@ -1455,13 +1455,13 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div v-if="!releaseLoading && !proxyAvailable" class="jf-banner jf-banner-warn" style="margin-top: 12px">
-        <strong>{{ t('当前站点尚未启用 GitHub 同源下载转发', 'Same-origin GitHub firmware proxy is not enabled on this host yet') }}</strong>
+      <div v-if="!releaseLoading && !proxyAvailable && !releaseError" class="jf-banner jf-banner-warn" role="alert" style="margin-top: 12px">
+        <strong>{{ t('在线固件下载服务暂不可用', 'Online firmware download is currently unavailable') }}</strong>
         <p>
           {{
             t(
-              '浏览器安全策略禁止网页直接跨域拉取 GitHub 固件文件。请联系站点运维在服务器 Nginx 中启用同源转发规则后再进行一键在线烧录。',
-              'Browser CORS policy blocks direct cross-origin downloads of GitHub release binaries. Enable the read-only Nginx proxy rule on the host to activate one-click flashing.',
+              '在线固件拉取服务暂不可用，请稍后重试，或点击上方链接前往 GitHub 发布页查看最新固件。',
+              'Online firmware download is temporarily unavailable. Please try again later, or open GitHub Releases above to view the latest firmware.',
             )
           }}
         </p>
@@ -1589,14 +1589,14 @@ onBeforeUnmount(() => {
 
       <div v-if="postBootInfo && connectionPhase !== 'connected'" class="jf-device-pills">
         <span v-if="postBootInfo.firmwareVersion" class="jf-info-chip">
-          {{ t('实测回读头部固件', 'Verified ESP32') }}:
+          {{ t('开机回读头部固件', 'Verified ESP32') }}:
           <strong>{{ postBootInfo.firmwareVersion }}</strong>
         </span>
         <span v-if="postBootInfo.stm32Version" class="jf-info-chip">
-          {{ t('实测回读底盘 STM32', 'Verified STM32') }}:
+          {{ t('开机回读底盘 STM32', 'Verified STM32') }}:
           <strong>
             {{ postBootInfo.stm32Version }}
-            <template v-if="postBootInfo.stm32Dirty">({{ t('非干净版', 'dirty') }})</template>
+            <template v-if="postBootInfo.stm32Dirty">({{ t('非正式构建', 'unreleased build') }})</template>
           </strong>
         </span>
       </div>
@@ -1651,6 +1651,9 @@ onBeforeUnmount(() => {
           class="jf-meta"
         >
           {{ t('请先在第 2 步勾选确认设备为海外版 JOBY', 'Confirm JOBY hardware in Step 2 first') }}
+        </span>
+        <span v-else-if="connectionPhase === 'connected' && !firmwareReady && flashPhase === 'idle'" class="jf-meta">
+          {{ t('请先在第 1 步确认最新固件信息已就绪', 'Confirm the latest firmware info is ready in Step 1 first') }}
         </span>
       </div>
 

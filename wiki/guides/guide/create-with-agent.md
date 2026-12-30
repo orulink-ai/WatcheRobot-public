@@ -29,19 +29,19 @@ AI 会告诉你：项目在哪、怎么启动、哪些还没在真机上验证�
 ## 03 · 连上机器人，逐项看效果
 
 ::: warning 先确认运动安全
-留出运动空间；命令成功不等于实际到位，超时也不代表停止。当前舵机没有物理位置反馈。
+当前舵机没有物理位置反馈，收到命令成功或超时提示后仍需以现场观察为准。运动前请留出充足安全空间。
 :::
 
-连接方式见 [Python SDK 快速开始](/docs/sdk)。只验收本次应用用到的功能：
+连接方式见 [Python SDK 快速开始](/docs/sdk)。逐项检查本次应用用到的功能：
 
 - **拍照**：看到本次真实拍摄的照片。
 - **声音**：实际听到预期内容，失败时有明确提示。
 - **灯光／动作**：现场观察符合预期且在安全范围内，不以 ACK 代替实测。
 - **重复触发**：忙碌时不叠加冲突任务，失败后可以明确重试。
-- **停止**：本应用退出并释放资源，其他应用不受影响；无法确认的清理让 AI 说明。
+- **停止**：确认应用能正常退出并释放相机、音频或云台等资源，不影响其他应用运行。
 
 ## 需要更多能力？
 
-[全部功能与 API](/products/watcherobot/capabilities) · [语音应用](/products/watcherobot/voice) · [社区与支持](/products/watcherobot/community)
+[全部功能与 API](/products/watcherobot/capabilities) · [语音应用](/products/watcherobot/voice) · [支持与贡献](/products/watcherobot/community)
 
 本页创建的是电脑端 Python 应用；需要自定义 MCP 或固件开发等其他方式，请看[开发方式总览](/guide/develop)。

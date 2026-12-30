@@ -116,12 +116,23 @@ test('resolveDownloadsManifest updates from live feeds and falls back per-platfo
     return responses.get(url);
   };
 
-  const resolved = await resolveDownloadsManifest({ fetcher, fallback: FALLBACK_DOWNLOADS });
+  const syntheticFallback = {
+    cnAndroid: { version: '0.1.0', url: 'https://download.orulink.cn/WatcherRobot/android-ota/releases/v0.1.0/cn/watcher-android-0.1.0.apk' },
+    cnDesktopWindows: { version: '0.1.0', url: 'https://download.orulink.cn/WatcherRobot/desktop/cn/windows-exe-ota/releases/v0.1.0/WatcheRobot.Desktop_0.1.0_x64-setup.exe' },
+    cnDesktopMacos: { version: '0.1.0', url: 'https://download.orulink.cn/WatcherRobot/desktop/cn/macos-dmg-ota/releases/v0.1.0/Watcher.Desktop.CN_0.1.0_aarch64.dmg' },
+    globalDesktopWindows: { version: '0.1.0', url: 'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/desktop-global-v0.1.0/WatcheRobot.Desktop_0.1.0_x64-setup.exe' },
+    globalDesktopMacos: { version: '0.1.0', url: 'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/desktop-global-v0.1.0/Watcher.Desktop.Global_0.1.0_aarch64.dmg' },
+  };
+
+  const resolved = await resolveDownloadsManifest({ fetcher, fallback: syntheticFallback });
   assert.equal(resolved.cnAndroid.version, '0.4.9');
-  assert.equal(resolved.cnDesktopWindows.version, FALLBACK_DOWNLOADS.cnDesktopWindows.version);
+  assert.equal(resolved.cnAndroid.url, 'https://download.orulink.cn/WatcherRobot/android-ota/releases/v0.4.9/cn/watcher-android-0.4.9.apk');
+  assert.deepEqual(resolved.cnDesktopWindows, syntheticFallback.cnDesktopWindows);
   assert.equal(resolved.cnDesktopMacos.version, '0.3.7');
+  assert.equal(resolved.cnDesktopMacos.url, 'https://download.orulink.cn/WatcherRobot/desktop/cn/macos-dmg-ota/releases/v0.3.7/Watcher.Desktop.CN_0.3.7_aarch64.dmg');
   assert.equal(resolved.globalDesktopWindows.version, '0.3.7');
-  assert.equal(resolved.globalDesktopMacos.version, FALLBACK_DOWNLOADS.globalDesktopMacos.version);
+  assert.equal(resolved.globalDesktopWindows.url, 'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/desktop-global-v0.3.7/WatcheRobot.Desktop_0.3.7_x64-setup.exe');
+  assert.deepEqual(resolved.globalDesktopMacos, syntheticFallback.globalDesktopMacos);
 });
 
 test('parseGitHubReleasesForGlobal picks highest SemVer published exe and dmg regardless of API order', () => {

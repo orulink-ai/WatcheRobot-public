@@ -6,7 +6,7 @@
 
 ## 1. 开机并安装客户端
 
-稳定供电，在安全、平整的位置开机。手机 App（WatcheRobot App）与电脑客户端（Watcher Desktop）下载见[软件下载页](downloads.md)，按所在地区与系统选择安装包（设备操作说明见[设备使用指南](../products/watcherobot/device-guide.md)）。
+稳定供电，在安全、平整的位置开机。手机 App（WatcheRobot App）与电脑客户端（Watcher Desktop）下载见[软件下载](downloads.md)页，按所在地区与系统选择安装包（设备操作说明见[设备使用指南](../products/watcherobot/device-guide.md)）。
 
 ## 2. 扫码配置 Wi-Fi
 
@@ -26,7 +26,7 @@
 | 用手机控制 | Phone Control | App 点击 Add Device，核对 Device ID 后连接 |
 | 开发自己的应用 | Desktop Link | 推荐 [用 AI Agent + Skill 创建应用](create-with-agent.md)；也可按 [SDK 手动步骤](../../../docs/sdk_zh.md)开发 |
 
-配对成功不等于应用已运行，请在客户端确认设备在线后再启动应用。
+完成配对后，请先在客户端确认机器人处于在线状态，再选择并启动应用。
 
 ## 4. 检查并继续
 
@@ -35,4 +35,4 @@
 - 更新固件：[烧录指南](../../../docs/flashing_zh.md)。
 - 应用与固件开发：在[开发方式总览](develop.md)选择 Python SDK、自定义 MCP 或 C SDK。
 - 查阅接口：[原子能力](../products/watcherobot/capabilities.md)与[语音对话](../products/watcherobot/voice.md)。
-- 连接异常：[故障排查](../troubleshooting/index.md)；需要交流时加入[微信社区](../products/watcherobot/community.md)。
+- 连接异常：[故障排查](../troubleshooting/index.md)；需要交流时前往[支持与贡献](../products/watcherobot/community.md)加入社区。

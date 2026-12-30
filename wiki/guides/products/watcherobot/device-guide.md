@@ -59,7 +59,7 @@
 
 ## 安装客户端 {#install-app}
 
-前往[软件下载页](../../guide/downloads.md)获取手机端 **WatcheRobot App**（Android APK / iOS App Store）与电脑端 **Watcher Desktop**（Windows `.exe` / macOS `.dmg`）安装包。页面提供**中国大陆版**与**海外版（Global）**，两版账号与内置应用广场不互通，请按所在地区选择后安装；不要把固件 ZIP 或 SDK wheel 当作客户端安装包。
+前往[软件下载](../../guide/downloads.md)页获取手机端 **WatcheRobot App**（Android APK / iOS App Store）与电脑端 **Watcher Desktop**（Windows `.exe` / macOS `.dmg`）安装包。页面提供**中国大陆版**与**海外版（Global）**，两版账号与内置应用广场不互通，请按所在地区选择后安装；不要把固件 ZIP 或 SDK wheel 当作客户端安装包。
 
 ## 扫码配置 Wi-Fi {#wifi}
 
@@ -79,15 +79,15 @@
 
 ### 3. 选择网络并连接
 
-选择要连接的 **2.4 GHz Wi-Fi（不支持 5 GHz）**；也可以点击 **Enter network manually** 手动输入网络名称。输入 Wi-Fi 密码，等待 App 显示 **Connected successfully**，并确认设备显示 **Connected** 和 IP 地址。错误密码或连接超时不能当作成功；按 App 的错误提示重试。
+选择要连接的 **2.4 GHz Wi-Fi（不支持 5 GHz）**；也可以点击 **Enter network manually** 手动输入网络名称。输入 Wi-Fi 密码，等待 App 显示 **Connected successfully**，并确认设备显示 **Connected** 和 IP 地址。若提示密码错误或连接超时，请按 App 提示重试。
 
-扫码配网不等于进入手机控制模式。成功通知完成且 App 释放蓝牙后，设备可返回主界面；手动打开的 Wi-Fi 信息页不保证自动退出。
+扫码配网仅用于配置 Wi-Fi，与手机控制模式相互独立。成功通知完成且 App 释放蓝牙后，设备可返回主界面；手动打开的 Wi-Fi 信息页可能停留在当前界面。
 
 ::: tip
 机器人已连入正确 Wi-Fi 时，无需重新配网。连接电脑前，请让电脑和机器人处于同一局域网。
 :::
 
-SDK 也提供配网方式，见本站 [Python SDK 快速开始](../../../../docs/sdk_zh.md)。手机扫码配网不需要先安装 SDK。
+SDK 也提供配网方式，见 [Python SDK 快速开始](../../../../docs/sdk_zh.md)。手机扫码配网不需要先安装 SDK。
 
 ## 连接电脑与 SDK {#desktop}
 
@@ -101,7 +101,7 @@ SDK 也提供配网方式，见本站 [Python SDK 快速开始](../../../../docs
 watcherobot robot pair 123456
 ```
 
-将 `123456` 替换为设备当前显示的配对码，不要照抄示例中的号码。再运行 `watcherobot robot status` 确认设备已连接；保存配对关系不等于设备当前在线。完整接入步骤见[快速开始](../../guide/getting-started.md)。
+将 `123456` 替换为设备当前显示的配对码，不要照抄示例中的号码。再运行 `watcherobot robot status`，确认设备当前处于在线连接状态。完整接入步骤见[快速开始](../../guide/getting-started.md)。
 
 ## 连接手机 {#phone}
 
@@ -113,4 +113,4 @@ watcherobot robot pair 123456
 
 连接遇到问题时，查看[故障排查](../../troubleshooting/index.md)。
 
-需要更新固件？查看[烧录指南](../../../../docs/flashing_zh.md)。欢迎[加入微信社区](community.md)，交流使用和开发经验。
+需要更新固件？查看[烧录指南](../../../../docs/flashing_zh.md)。欢迎前往[支持与贡献](community.md)加入社区，交流使用和开发经验。

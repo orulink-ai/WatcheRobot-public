@@ -33,7 +33,7 @@ The set includes the battery, light component, debug harness, FPC flat cable, bo
 
 ![WatcheRobot screws and fasteners](/media/docs/assembly/03_screws_reveal_full_cover.gif)
 
-The source shows M2×6, M2×8, and M2×20 screw groups. Do not interchange lengths. Confirm quantities and locations from the BOM, hole depth, and video before tightening; a screw must not press against the PCB, battery, or moving mechanism.
+The animation above shows the M2×6, M2×8, and M2×20 screw groups. Do not interchange lengths. Confirm quantities and locations from the BOM, hole depth, and video before tightening; a screw must not press against the PCB, battery, or moving mechanism.
 
 ## 2. Complete assembly video {#video}
 
@@ -42,7 +42,7 @@ The source shows M2×6, M2×8, and M2×20 screw groups. Do not interchange lengt
   This browser cannot play the video. Use the chapter timeline below to locate the content.
 </video>
 
-The video is about 9 minutes 54 seconds. This preview is compressed to 720p and keeps the original picture content unchanged.
+The full assembly video is about 9 minutes 54 seconds. Use the chapter timestamps below to seek to any step in the player.
 
 | Time | Stage |
 | --- | --- |

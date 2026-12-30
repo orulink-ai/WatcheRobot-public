@@ -11,6 +11,7 @@ const optionalHeadLink = (generatedRelPath: string, attrs: Record<string, string
     : [];
 export default defineConfig({
   srcDir:'.generated',
+  srcExclude:['public/**'],
   vite:{
     plugins:[jobyFirmwareDevProxyPlugin()],
   },

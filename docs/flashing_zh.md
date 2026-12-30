@@ -18,7 +18,7 @@
 4. 保持供电和数据线连接，等待明确的成功结果和重启。若未启动，在写入结束后再按 RESET；不要刚到 100% 就拔线。
 5. 按[首次运行检查](action-test_zh.md)确认实际效果。
 
-网页只写 ESP32，不更新 STM32、Himax 或 SD 卡；不能替代首次完整安装。海外版 JOBY 联名款的一键网页更新（同时更新头部与底盘 STM32）请前往 [JOBY 支持](../wiki/guides/products/watcherobot/joby-support.md)。官方包会覆盖其对应分区，选择整片擦除还会清除其他设备数据；先备份需要保留的内容。初始化失败不等于固件不兼容，应先检查串口占用、线材、驱动和权限。
+网页只写 ESP32，不更新 STM32、Himax 或 SD 卡；不能替代首次完整安装。海外版 JOBY 联名款的一键网页更新（同时更新头部与底盘 STM32）请前往 [JOBY 支持](../wiki/guides/products/watcherobot/joby-support.md)。官方包会覆盖其对应分区，选择整片擦除还会清除其他设备数据；先备份需要保留的内容。如果烧录初始化失败，请优先排查串口是否被其他软件占用，以及数据线、驱动和系统权限是否正常。
 
 ## 完整烧录：STM32、头部固件与 SD 卡资源 {#full}
 
@@ -135,13 +135,13 @@ bash tools/flash.sh head --package "解压后的PTL-paired目录" --port "/dev/S
 
 ### 5. 上电并使用
 
-确认 SD 卡和接线就位，接通电源并开机。按[设备使用指南](../wiki/guides/products/watcherobot/device-guide.md)配网：电脑/SDK 使用 Desktop Link，手机控制使用 Phone Control。首次进入时等待初始化完成。
+确认 SD 卡和接线就位，接通电源开机并等待首次初始化完成。
 
-BLE 连接成功只证明手机链路建立，不能证明 STM32、舵机、摄像头或扬声器都正常；仍要分别检查实际效果。
+前往[软件下载](../wiki/guides/guide/downloads.md)页获取 **WatcheRobot App**（手机端）与 **Watcher Desktop**（桌面端），Python 开发请查看 [Python SDK 快速开始](sdk_zh.md)。
 
-从 Release 下载 Desktop 或 Android 安装包；iOS 使用页面中的 TestFlight。Python 用户见 [SDK 指南](sdk_zh.md)。
+按[设备使用指南](../wiki/guides/products/watcherobot/device-guide.md)完成 Wi-Fi 配网并连接：电脑/SDK 使用 **Desktop Link**，手机控制使用 **Phone Control**。
 
-连接后按[首次运行检查](action-test_zh.md)尝试一个表情、灯效和安全范围内的动作。
+连接后，按[首次运行检查](action-test_zh.md)依次确认屏幕表情、灯效、安全范围内的舵机动作以及摄像头和扬声器是否工作正常。
 
 ## 使用 Skill（可选）
 

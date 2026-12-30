@@ -17,5 +17,5 @@ This path builds standalone ESP32-S3 firmware without the Python SDK or Runtime/
 
 - A full first flash replaces the application and partition table and may overwrite configuration. Check [hardware, paired firmware and backup requirements](https://github.com/orulink-ai/WatcheRobot_c_sdk/blob/main/docs/hardware-compatibility.md) and obtain usable recovery images first. Do not flash before confirming compatible versions.
 - Restore official functionality using the [complete recovery procedure](flashing.md#full), not by writing only an old application.
-- Servos cannot report their actual angle. Command coordinates and ACK/DONE do not prove arrival or a physical stop. Clear the full travel range, follow the [body API safety instructions](https://github.com/orulink-ai/WatcheRobot_c_sdk/blob/main/docs/api/body.md) and observe actual movement.
-- Check hardware and paired firmware requirements before use; a successful software build is not hardware safety acceptance.
+- Because the servos have no position feedback, a command acknowledgment (ACK/DONE) does not guarantee the robot has reached the target angle or stopped moving. Clear the full travel range, follow the [body API safety instructions](https://github.com/orulink-ai/WatcheRobot_c_sdk/blob/main/docs/api/body.md), and observe actual movement.
+- After flashing custom firmware, verify peripherals and test small movements within a safe range before regular use.

@@ -18,7 +18,7 @@ See [parts and assembly](../hardware/pcb/spares.md). An already-working robot do
 4. Keep power and data connected until an explicit success result and restart. If it does not boot, press RESET only after writing finishes; do not unplug merely because progress reaches 100%.
 5. Perform the [first-run check](action-test.md).
 
-The web tool writes ESP32 only, not STM32, Himax, or SD resources; it cannot replace a first full installation. For the Overseas (Global) JOBY edition, use [JOBY Support](../wiki/guides/en/products/watcherobot/joby-support.md) to flash both head ESP32-S3 and chassis STM32 together in Chrome or Edge. Official packages overwrite their target partitions, and full-chip erase clears other device data too. Back up needed content first. Initialization failure alone does not prove firmware incompatibility: check port ownership, cable, drivers, and permissions.
+The web tool writes ESP32 only, not STM32, Himax, or SD resources; it cannot replace a first full installation. For the Overseas (Global) JOBY edition, use [JOBY Support](../wiki/guides/en/products/watcherobot/joby-support.md) to flash both head ESP32-S3 and chassis STM32 together in Chrome or Edge. Official packages overwrite their target partitions, and full-chip erase clears other device data too. Back up needed content first. If flashing initialization fails, check whether another application is holding the serial port, and verify your USB cable, driver, and system permissions.
 
 ## Full Flashing: STM32, Head Firmware, and SD Resources {#full}
 
@@ -135,13 +135,13 @@ Follow the [SD-card Resources guide](sd-card-assets.md) to prepare the format an
 
 ### 5. Power On and Use
 
-Check the SD card and wiring, then power on. Follow the [device guide](../wiki/guides/en/products/watcherobot/device-guide.md): Desktop Link for computer/SDK access, Phone Control for phone control. Allow initialization to complete.
+Check the SD card and wiring, then power on and wait for initialization to complete.
 
-A BLE connection only proves the phone link; it does not prove STM32, servos, camera, or speaker operation. Check their physical results separately.
+Download **WatcheRobot App** and **Watcher Desktop** from [Software Downloads](../wiki/guides/en/guide/downloads.md), or follow the [Python SDK Quick Start](sdk.md) for Python development.
 
-Download Desktop or Android installers from the Release; use its TestFlight link for iOS. Python users can follow the [SDK Guide](sdk.md).
+Follow the [device guide](../wiki/guides/en/products/watcherobot/device-guide.md) to configure Wi-Fi and connect: use **Desktop Link** for a computer/SDK or **Phone Control** for a phone.
 
-After connecting, follow the [First-run Check](action-test.md) with an expression, a light effect, and a movement within a safe range.
+After connecting, run the [First-run Check](action-test.md) to verify the display, lighting, safe-range servo movement, camera, and speaker on the device.
 
 ## Use the Skill (Optional)
 

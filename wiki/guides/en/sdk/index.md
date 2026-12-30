@@ -20,8 +20,8 @@ Applications receive injected channels through `ApplicationContext.from_environm
 
 While an Application runs, Desktop business messages go to it to decide how to respond. Only when no Application runs does the Daemon transparently forward messages. Custom applications must handle or safely ignore unsupported desktop messages.
 
-## Versions and verification
+## Versions and troubleshooting
 
-These Python guides were checked against 0.1.12. The installed package, Desktop-bundled runtime, source submodule, and firmware have separate versions; record each during troubleshooting.
+The Python SDK package, the runtime bundled in Watcher Desktop, and the robot firmware are updated independently. When troubleshooting or filing an issue, include the output of `watcherobot --version` together with your Watcher Desktop and robot firmware versions.
 
-Passing `app check`, receiving an ACK, completing a Job, and observing the physical result are different verification levels. Validate your actual device and application combination before use.
+After validating your project with `watcherobot app check` and launching it with `watcherobot app run`, confirm the actual motion, lighting, or audio feedback directly on the robot.
