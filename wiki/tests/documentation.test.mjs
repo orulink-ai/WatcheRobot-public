@@ -58,14 +58,14 @@ test('resource indexes and support rules use a single sidebar entry in each lang
   const removed = ['/hardware/pcb/spares', '/firmware/', '/docs/versions', '/docs/compatibility', '/CONTRIBUTING', '/SECURITY', '/docs/governance', '/docs/release-process', '/skills/watche-release-flash/', '/skills/watche-sd-card-write/', '/troubleshooting/', '/guide/client-and-device', '/guide/firmware-version-management'];
   for (const lang of ['zh', 'en']) {
     const prefix = lang === 'zh' ? '' : '/en';
-    const catalog = [hardwareLink, ...hardwareItems, ...removed, '/products/watcherobot/community', '/products/watcherobot/joby-support'].map(route => ({lang, route:prefix + route, title:route}));
+    const catalog = [hardwareLink, ...hardwareItems, ...removed, '/products/watcherobot/community', '/products/watcherobot/faq', '/products/watcherobot/joby-support'].map(route => ({lang, route:prefix + route, title:route}));
     const groups = buildSidebar(catalog, lang)[0].items;
     const hw = groups.find(g => g.text === (lang === 'zh' ? '硬件与教程' : 'Hardware & Tutorials'));
     assert.equal(hw.link, prefix + hardwareLink);
     assert.deepEqual(hw.items.map(i => i.link), hardwareItems.map(r => prefix + r));
     const support = groups.find(g => g.text === (lang === 'zh' ? '支持与贡献' : 'Support and contribution'));
     assert.equal(support.link, prefix + '/products/watcherobot/community');
-    assert.deepEqual(support.items.map(i => i.link), [prefix + '/products/watcherobot/joby-support']);
+    assert.deepEqual(support.items.map(i => i.link), [prefix + '/products/watcherobot/faq', prefix + '/products/watcherobot/joby-support']);
   }
 });
 
@@ -73,7 +73,7 @@ test('App & Firmware Dev unifies Python SDK, Custom MCP, and C SDK under clickab
   const userGuideItems = ['/guide/getting-started', '/guide/downloads', '/products/watcherobot/device-guide', '/docs/action-test'];
   const tutorialItems = ['/docs/pcb-fabrication', '/guide/assembly', '/guide/stickers', '/docs/flashing', '/docs/sd-card-assets', '/hardware/'];
   const pythonItems = ['/guide/create-with-agent', '/docs/sdk', '/products/watcherobot/capabilities', '/products/watcherobot/voice'];
-  const allRoutes = ['/', ...userGuideItems, '/guide/reproduction', ...tutorialItems, '/guide/develop', '/sdk/', ...pythonItems, '/guide/custom-mcp', '/docs/embedded-sdk', '/guide/marketplace', '/products/watcherobot/community', '/products/watcherobot/joby-support'];
+  const allRoutes = ['/', ...userGuideItems, '/guide/reproduction', ...tutorialItems, '/guide/develop', '/sdk/', ...pythonItems, '/guide/custom-mcp', '/docs/embedded-sdk', '/guide/marketplace', '/products/watcherobot/community', '/products/watcherobot/faq', '/products/watcherobot/joby-support'];
 
   for (const lang of ['zh', 'en']) {
     const prefix = lang === 'zh' ? '' : '/en';
@@ -115,7 +115,7 @@ test('App & Firmware Dev unifies Python SDK, Custom MCP, and C SDK under clickab
 
     assert.equal(groups[3].link, prefix + '/products/watcherobot/community');
     assert.equal(groups[3].collapsed, true);
-    assert.deepEqual(groups[3].items.map(i => i.link), [prefix + '/products/watcherobot/joby-support']);
+    assert.deepEqual(groups[3].items.map(i => i.link), [prefix + '/products/watcherobot/faq', prefix + '/products/watcherobot/joby-support']);
 
     // Older snapshots without /guide/develop, /sdk/, or /guide/custom-mcp must omit missing parent links and empty items.
     const legacy = buildSidebar([{lang, route: prefix + '/docs/sdk', title: 'SDK'}], lang)[0].items;
@@ -313,7 +313,7 @@ test('community channels use matching responsive cards in both languages', async
 });
 
 test('new guides have bilingual counterparts and locally owned image assets', async () => {
-  for (const name of ['device-guide', 'capabilities', 'community', 'voice']) {
+  for (const name of ['device-guide', 'capabilities', 'community', 'voice', 'faq']) {
     const zhPath = `wiki/guides/products/watcherobot/${name}.md`;
     const enPath = `wiki/guides/en/products/watcherobot/${name}.md`;
     const zh = await read(zhPath);
@@ -534,7 +534,24 @@ test('JOBY Support web flasher page is bilingual, linked from Support and contri
   }
   for (const prefix of ['', 'en/']) {
     const community = await read(`wiki/guides/${prefix}products/watcherobot/community.md`);
+    assert.match(community, /faq\.md/, `${prefix}community.md should link to faq.md`);
     assert.match(community, /joby-support\.md/, `${prefix}community.md should link to joby-support.md`);
+  }
+  for (const [path, heading] of [
+    ['wiki/guides/products/watcherobot/faq.md', '# 常见问题（Q&A）'],
+    ['wiki/guides/en/products/watcherobot/faq.md', '# Frequently Asked Questions (Q&A)'],
+  ]) {
+    const faq = await read(path);
+    assert.match(faq, new RegExp(`^${heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'), path);
+    assert.deepEqual(
+      [...faq.matchAll(/^## .+\{#([^}]+)\}/gm)].map(m => m[1]),
+      ['getting-started', 'capabilities', 'development', 'open-source'],
+      path,
+    );
+    assert.match(faq, /2\.4 GHz/, path);
+    assert.match(faq, /5V \/ 2A/, path);
+    assert.match(faq, /MCP/, path);
+    assert.doesNotMatch(faq, /feishu\.cn|larksuite\.com|3\.cn\/|@[a-z0-9.-]+\.[a-z]{2,}/i, `${path} must remain clean of internal/private info`);
   }
   const flasher = await read('wiki/.vitepress/theme/JobyFlasher.vue');
   assert.doesNotMatch(flasher, /本地固件包|Local Files|type="file"/);

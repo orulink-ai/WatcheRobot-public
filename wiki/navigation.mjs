@@ -25,6 +25,7 @@ const groups = [
     '/guide/marketplace',
   ]],
   ['支持与贡献', 'Support and contribution', '/products/watcherobot/community', [
+    '/products/watcherobot/faq',
     '/products/watcherobot/joby-support',
   ]],
 ];

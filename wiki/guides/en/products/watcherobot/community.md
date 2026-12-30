@@ -34,6 +34,10 @@ Join our Discord community to discuss assembly, app development, and using your 
 
 If the code has expired or you cannot join, report it through [GitHub Issues](https://github.com/orulink-ai/WatcheRobot-public/issues).
 
+## Frequently Asked Questions (Q&A) {#faq}
+
+Before opening a new question, check [Frequently Asked Questions (Q&A)](faq.md) for quick answers on 2.4 GHz Wi-Fi and downloads, power requirements, voice/vision hardware limits, custom LLMs and MCP setup, and open-source schematics.
+
 ## Questions and bug reports {#report}
 
 Check [troubleshooting](../../troubleshooting/index.md) first. If the problem persists, share the following in the community or [GitHub Issues](https://github.com/orulink-ai/WatcheRobot-public/issues):
