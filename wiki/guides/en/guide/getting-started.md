@@ -26,7 +26,7 @@ See the [illustrated Wi-Fi guide](../products/watcherobot/device-guide.md#wifi).
 | Phone control | Phone Control | Tap Add Device in the app and match the Device ID |
 | Develop an application | Desktop Link | Recommended: [create an app with an AI agent and Skill](create-with-agent.md), or use the [manual SDK steps](../../../../docs/sdk.md) |
 
-Pairing does not mean an application is running; verify the robot shows online in your client before launching an app.
+After pairing, confirm that the robot appears online in your client, then select and launch an application.
 
 ## 4. Verify and continue
 
@@ -35,4 +35,4 @@ Check one expression, light effect, and small movement in a safe area using the 
 - Update firmware: [flashing](../../../../docs/flashing.md).
 - App & firmware dev: choose Python SDK, Custom MCP, or C SDK in the [Development Overview](develop.md).
 - Look up interfaces: [capabilities](../products/watcherobot/capabilities.md) and [voice conversations](../products/watcherobot/voice.md).
-- Connection issues: [troubleshooting](../troubleshooting/index.md); discuss with the [WeChat community](../products/watcherobot/community.md).
+- Connection issues: [troubleshooting](../troubleshooting/index.md); join the community in [Support and contribution](../products/watcherobot/community.md).

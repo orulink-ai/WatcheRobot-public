@@ -8,7 +8,7 @@ Start with the smallest failure domain. Do not clear user data or erase the enti
 
 - **Check the band first: the robot supports 2.4 GHz Wi-Fi only, not 5 GHz Wi-Fi.** Enable 2.4 GHz on the router. If both bands share a name and provisioning fails, temporarily separate their names and retry with 2.4 GHz instead of repeatedly changing passwords or resetting the robot.
 
-- Use Scan QR code inside the WatcheRobot app, not WeChat. Check phone Bluetooth and camera permissions.
+- Use Scan QR code inside the WatcheRobot App, not WeChat. Check phone Bluetooth and camera permissions.
 - Wait for Bluetooth advertising if the device displays Preparing; this is not a QR or password error.
 - After entering a password, wait for app success and Connected/IP on the robot. Retry incorrect passwords as prompted.
 - A connected network-information page normally has no QR code. Disconnect clears Wi-Fi; use it only to change networks.
@@ -50,4 +50,4 @@ Third-party Applications may safely ignore unsupported desktop business frames, 
 
 Include the client and firmware versions, operating system, connection method, network environment, reproduction steps, expected and actual results, and relevant redacted logs.
 
-Ask through [GitHub Issues](https://github.com/orulink-ai/WatcheRobot-public/issues) or the [WeChat community](../products/watcherobot/community.md). Do not publish Wi-Fi passwords, pairing codes, or service credentials.
+Ask through [GitHub Issues](https://github.com/orulink-ai/WatcheRobot-public/issues) or the community channels in [Support and contribution](../products/watcherobot/community.md). Do not publish Wi-Fi passwords, pairing codes, or service credentials.

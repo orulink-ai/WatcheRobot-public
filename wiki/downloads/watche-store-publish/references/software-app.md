@@ -8,7 +8,7 @@
   - `gitee`（中国内地推荐）：清单仓库 `orulink-sz/watcherobot-app-store`，应用仓库 `<user>/WatcherRobot-<app_id>`，通过 `watcherobot app login --provider gitee`（或 `--token-stdin`）登录。
   - `huggingface`（海外推荐）：清单仓库 `Orulink/watcherobot-app-store`，应用 Space `<user>/WatcherRobot-<app_id>`，通过 `watcherobot app login --provider huggingface`（HF OAuth Device Flow）登录。
 - **宿主机限制**：`supported_host_platforms` 仅接受 `["windows"]`、`["macos"]` 或 `["windows", "macos"]`（非空且不重复；**不支持 `linux`**）。Watcher Desktop 会校验 `host_compatible`，在未声明的系统上安装前提示警告。
-- **Python 运行时**：`>=3.10,<3.13`（Watcher Desktop 内置运行时锁定 Python `3.12.13` + `uv 0.11.16`）。
+- **Python 运行时**：`>=3.10,<3.13`（由 Watcher Desktop 内置托管 Python 与 `uv` 运行时执行）。
 
 ## 2. 项目结构与文件限制
 

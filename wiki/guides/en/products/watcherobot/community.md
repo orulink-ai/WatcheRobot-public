@@ -47,7 +47,7 @@ Check [troubleshooting](../../troubleshooting/index.md) first. If the problem pe
 
 ## Contribute {#contribute}
 
-Before proposing documentation, hardware, or tool improvements, read the [GitHub contribution guide](https://github.com/orulink-ai/WatcheRobot-public/blob/main/CONTRIBUTING.md). See the original [repository rules](https://github.com/orulink-ai/WatcheRobot-public/blob/main/docs/governance.md) and [release rules](https://github.com/orulink-ai/WatcheRobot-public/blob/main/docs/release-process.md) for scope and publishing requirements.
+Before proposing documentation, hardware, or tool improvements, read the [GitHub contribution guide](https://github.com/orulink-ai/WatcheRobot-public/blob/main/CONTRIBUTING.md). See the [repository rules](https://github.com/orulink-ai/WatcheRobot-public/blob/main/docs/governance.md) and [release process](https://github.com/orulink-ai/WatcheRobot-public/blob/main/docs/release-process.md) for scope and publishing requirements.
 
 ## Privacy and security reports {#security}
 
@@ -55,7 +55,7 @@ Remove Wi-Fi information, pairing codes, tokens, and private logs before posting
 
 ## Tutorials and AI tools {#tools}
 
-For the actual steps, follow the [flashing guide](../../../../../docs/flashing.md) and [SD-card asset guide](../../../../../docs/sd-card-assets.md); for AI assistance, have your assistant read the original GitHub [flashing Skill](https://github.com/orulink-ai/WatcheRobot-public/blob/main/skills/watche-release-flash/SKILL.md) or [SD-card writing Skill](https://github.com/orulink-ai/WatcheRobot-public/blob/main/skills/watche-sd-card-write/SKILL.md).
+For the actual steps, follow the [flashing guide](../../../../../docs/flashing.md) and [SD-card asset guide](../../../../../docs/sd-card-assets.md); for AI assistance, have your assistant read the GitHub [flashing Skill](https://github.com/orulink-ai/WatcheRobot-public/blob/main/skills/watche-release-flash/SKILL.md) or [SD-card writing Skill](https://github.com/orulink-ai/WatcheRobot-public/blob/main/skills/watche-sd-card-write/SKILL.md).
 
 ## JOBY Support {#joby}
 

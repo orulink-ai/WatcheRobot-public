@@ -14,24 +14,24 @@ export const DOWNLOAD_FEED_URLS = {
 
 export const FALLBACK_DOWNLOADS = {
   cnAndroid: {
-    version: '0.4.8',
-    url: 'https://download.orulink.cn/WatcherRobot/android-ota/releases/v0.4.8/cn/watcher-android-0.4.8.apk',
+    version: '0.4.10',
+    url: 'https://download.orulink.cn/WatcherRobot/android-ota/releases/v0.4.10/cn/watcher-android-0.4.10.apk',
   },
   cnDesktopWindows: {
-    version: '0.3.6',
-    url: 'https://download.orulink.cn/WatcherRobot/desktop/cn/windows-exe-ota/releases/v0.3.6/desktop-cn-v0.3.6-windows-build.20261211.020012/WatcheRobot.Desktop_0.3.6_x64-setup.exe',
+    version: '0.3.9',
+    url: 'https://download.orulink.cn/WatcherRobot/desktop/cn/windows-exe-ota/releases/v0.3.9/desktop-cn-v0.3.9-windows-build.20261226.150311/WatcheRobot.Desktop_0.3.9_x64-setup.exe',
   },
   cnDesktopMacos: {
-    version: '0.3.6',
-    url: 'https://download.orulink.cn/WatcherRobot/desktop/cn/macos-dmg-ota/releases/v0.3.6/desktop-cn-v0.3.6-macos-build.20261211.033519/Watcher.Desktop.CN_0.3.6_aarch64.dmg',
+    version: '0.3.7',
+    url: 'https://download.orulink.cn/WatcherRobot/desktop/cn/macos-dmg-ota/releases/v0.3.7/desktop-cn-v0.3.7-macos-build.20261226.174116/Watcher.Desktop.CN_0.3.7_aarch64.dmg',
   },
   globalDesktopWindows: {
-    version: '0.3.6',
-    url: 'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/desktop-global-v0.3.6/WatcheRobot.Desktop_0.3.6_x64-setup.exe',
+    version: '0.3.7',
+    url: 'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/desktop-global-v0.3.7/WatcheRobot.Desktop_0.3.7_x64-setup.exe',
   },
   globalDesktopMacos: {
-    version: '0.3.6',
-    url: 'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/desktop-global-v0.3.6/Watcher.Desktop.Global_0.3.6_aarch64.dmg',
+    version: '0.3.10',
+    url: 'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/desktop-global-v0.3.10/Watcher.Desktop.Global_0.3.10_aarch64.dmg',
   },
 };
 

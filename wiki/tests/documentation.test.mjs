@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile, access, mkdtemp, rm } from 'node:fs/promises';
+import { readFile, readdir, access, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { generate } from '../content.mjs';
 import { resolve, dirname } from 'node:path';
@@ -243,7 +243,12 @@ test('software downloads page is bilingual with verified CN/Global app & desktop
     ['cnAndroid', 'cnDesktopMacos', 'cnDesktopWindows', 'globalDesktopMacos', 'globalDesktopWindows'],
   );
   for (const [name, entry] of Object.entries(FALLBACK_DOWNLOADS)) {
+    assert.match(entry.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/, `${name} version (${entry.version}) must be valid SemVer`);
     assert.ok(entry.url.includes(entry.version), `${name} URL (${entry.url}) must contain version ${entry.version}`);
+    const expectedPrefix = name.startsWith('cn')
+      ? 'https://download.orulink.cn/'
+      : 'https://github.com/orulink-ai/watcher-desktop-releases/releases/download/';
+    assert.ok(entry.url.startsWith(expectedPrefix), `${name} URL (${entry.url}) must start with ${expectedPrefix}`);
   }
 });
 
@@ -645,6 +650,71 @@ test('Q&A page under Support and contribution is bilingual, Markdown-native, and
   assert.match(themeEntry, /wrDetailsEnhance/);
   assert.match(themeEntry, /beforeprint/);
   assert.match(themeEntry, /afterprint/);
+});
+
+test('public Wiki guides avoid internal audit disclaimers, dated snapshots, and stale pinned-SDK commits', async () => {
+  async function collectMarkdown(dir, prefix = dir) {
+    const entries = await readdir(resolve(root, dir), { withFileTypes: true });
+    const files = [];
+    for (const entry of entries) {
+      const rel = `${prefix}/${entry.name}`;
+      if (entry.isDirectory()) {
+        files.push(...await collectMarkdown(rel, rel));
+      } else if (entry.name.endsWith('.md')) {
+        files.push(rel);
+      }
+    }
+    return files.sort();
+  }
+
+  const publicDocs = [
+    'README.md',
+    'README_zh.md',
+    'SECURITY.md',
+    'SECURITY_zh.md',
+    'CONTRIBUTING.md',
+    'CONTRIBUTING_zh.md',
+    ...await collectMarkdown('docs'),
+    ...await collectMarkdown('hardware'),
+    ...await collectMarkdown('wiki/guides'),
+  ];
+  assert.ok(publicDocs.length >= 60, `expected >= 60 public docs, scanned ${publicDocs.length}`);
+
+  const forbidden = /2026-10-15|截至\s*2026-|As checked on 2026-|cc0a31993b4fe1a607e75ad920ad013e5ddc934a|76995278515af30ea482dba92cd62233595018f4|WatcheRobot_python_sdk(?:\.git@|\/(?:tree|blob)\/)[0-9a-f]{40}|本轮\s*Python\s*文档核对|本次核查|静态核对|未代你调用|上述基线|实机安全验收|实机验收|真机验收|串口验收|checked against 0\.1\.12|targets SDK \*\*0\.1\.12\*\*|static checks, not comprehensive physical validation|performed on your behalf|hardware safety acceptance|The baseline does not guarantee|the baseline's unsupported|TestFlight/i;
+  for (const page of publicDocs) {
+    const content = await read(page);
+    assert.doesNotMatch(content, forbidden, `${page} still contains internal-audit, TestFlight, or stale-snapshot phrasing`);
+  }
+  for (const flashing of ['docs/flashing_zh.md', 'docs/flashing.md']) {
+    const content = await read(flashing);
+    assert.match(content, /downloads\.md/, `${flashing} should link to Software Downloads`);
+  }
+  const securityEn = await read('SECURITY.md');
+  assert.doesNotMatch(securityEn, /participant machine|private event support channel/i);
+  const securityZh = await read('SECURITY_zh.md');
+  assert.doesNotMatch(securityZh, /已有的私有支持渠道/);
+  const skillPrompt = await read('wiki/.vitepress/theme/SkillPrompt.vue');
+  assert.doesNotMatch(skillPrompt, /实机验收/);
+  const jobyFlasher = await read('wiki/.vitepress/theme/JobyFlasher.vue');
+  assert.doesNotMatch(jobyFlasher, /nginx|CORS|同源转发|非干净版|干净版|\(dirty\)/i);
+
+  const storeDocs = [
+    ...await collectMarkdown('wiki/downloads/watche-store-publish'),
+    'wiki/guides/guide/marketplace.md',
+    'wiki/guides/en/guide/marketplace.md',
+  ];
+  for (const storeDoc of storeDocs) {
+    const content = await read(storeDoc);
+    assert.doesNotMatch(content, /3\.12\.\d+|uv\s+0\.\d+\.\d+|TestFlight/i, `${storeDoc} should not pin patch versions of managed runtimes`);
+  }
+  const config = await read('wiki/.vitepress/config.mts');
+  assert.match(config, /srcExclude\s*:\s*\[[^\]]*['"]public\/\*\*['"]/);
+  for (const hilPath of [
+    'wiki/guides/guide/hardware-in-the-loop.md',
+    'wiki/guides/en/guide/hardware-in-the-loop.md',
+  ]) {
+    await assert.rejects(access(resolve(root, hilPath)), { code: 'ENOENT' }, `${hilPath} should not be published in public Wiki guides`);
+  }
 });
 
 test('generated pages keep internal page and asset links resolvable in both languages', async () => {

@@ -26,7 +26,7 @@
 | 02 | 连续更新目标 | `robot.motion.set_target()` | 可单独更新水平或俯仰；无 Job，返回不代表到位。 |
 | 03 | 播放预设动作 | `robot.motion.play_action()` | 使用设备已安装的动作 ID，不是主机文件路径。 |
 
-需要 `motion`。结束时使用 `robot.motion.stop()`；不要与设备端人脸跟随同时控制云台。运动前确保周围安全。上述基线不保证 `linear` / `ease_in_out` 有不同执行曲线。
+需要 `motion`。结束时使用 `robot.motion.stop()`；不要与设备端人脸跟随同时控制云台。运动前确保周围安全。不同固件版本下，`linear` 与 `ease_in_out` 的实际执行曲线可能无明显差异。
 
 ## 灯光与屏幕 {#display}
 
@@ -49,7 +49,7 @@
 | 09 | 主机音频文件 / PCM | `robot.audio.play_file()` / `play_pcm()` | `audio.stream`；文件由主机解码发送到设备。PCM 为 24 kHz、单声道、16-bit S16LE，最大 4 MiB。 |
 | 10 | 麦克风 | `robot.microphone.open()` / `open_pcm()` / `record_pcm()` | `microphone`；分别读取 Opus 包、PCM 帧或定时录音。PCM 输出为 16 kHz、单声道、16-bit。 |
 
-普通播放与普通麦克风互斥，不可同时开启。`play_pcm()` 一次提交完整字节，不是持续写入接口。Opus 包不能直接当 PCM 保存为 WAV；PCM 解码需要主机依赖。定时录音使用 `record_pcm()`，上述基线中的 `record()` 不支持。
+普通播放与普通麦克风互斥，不可同时开启。`play_pcm()` 一次提交完整字节，不是持续写入接口。Opus 包不能直接当 PCM 保存为 WAV；PCM 解码需要主机依赖。定时录音请使用 `record_pcm()`（`record()` 暂不支持）。
 
 ## 视觉 {#vision}
 
@@ -58,7 +58,7 @@
 | 11 | 拍照 | `camera.capture`；带反馈另需 `camera.capture.feedback.v1` | `robot.camera.capture()` / `capture_with_feedback()` 获得 JPEG；带反馈拍照同时使用相机、显示和音效，资源冲突时不会自动退化为普通拍照。 |
 | 12 | 端侧视觉 | `vision.inference.v1`；预览另需 `vision.inference.preview.v1` | 查询和选择模型、推理、获取结果与画面。模型以设备目录为准。 |
 
-使用 `robot.vision.models()` 查询实际安装的模型，通过 `robot.vision.start_inference(model_id, preview=True)` 开始推理。模型能力取决于 Himax 配套固件及 ESP32 构建配置；`verified` 不等于准确率保证。相机被跟随、推理或录制占用时，先停止原会话再切换。
+使用 `robot.vision.models()` 查询实际安装的模型，通过 `robot.vision.start_inference(model_id, preview=True)` 开始推理。模型能力取决于 Himax 配套固件及 ESP32 构建配置；`verified` 仅表示模型文件完整性校验通过，不代表推理准确率。相机被跟随、推理或录制占用时，先停止原会话再切换。
 
 ## 触摸与滚轮 {#inputs}
 
@@ -109,9 +109,8 @@ async def main():
 asyncio.run(main())
 ```
 
-同步设备调用放入工作线程，避免阻塞异步消息处理。ACK 只表示命令被接受；有 Job 的操作需等待终态。`Job.wait()` 超时不会自动停止设备，取消请求也不是已停止的证明。媒体会话结束时使用对应的 `stop()` / `close()`。
+同步设备调用放入工作线程，避免阻塞异步消息处理。ACK 只表示命令被接受；有 Job 的操作需等待终态。`Job.wait()` 超时不会自动停止设备，发出取消请求后不代表硬件已立即停止。媒体会话结束时使用对应的 `stop()` / `close()`。
 
-接口清单来自文档与源码静态核对，不代表本页完成了所有能力的真机验证。遇到问题可查看[故障排查](../../troubleshooting/index.md)或[加入微信社区](community.md)。
+各能力的具体支持情况以设备实际固件与能力声明为准。遇到问题可查看[故障排查](../../troubleshooting/index.md)或前往[支持与贡献](community.md)。
 
-
-想把这些能力做成自己的程序？推荐 [用 AI Agent + Skill 快速创建应用](../../guide/create-with-agent.md)。本页保留具体接口与限制，供按需查阅。
+想把这些能力组合成自己的应用？推荐 [用 AI Agent + Skill 快速创建应用](../../guide/create-with-agent.md)，本页可作为具体接口与参数边界参考。

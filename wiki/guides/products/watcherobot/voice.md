@@ -2,13 +2,13 @@
 
 # 快速创建语音对话
 
-**推荐快速开始：**打开 [AI Agent + Skill 创建应用](../../guide/create-with-agent.md)，在“想做别的？”选择“语音助手”，让 AI 协助生成项目和准备配置；服务商、凭据及实机效果仍需你确认。下面保留手动创建和排障参考。
+**推荐快速开始：**打开 [AI Agent + Skill 创建应用](../../guide/create-with-agent.md)，在“想做别的？”选择“语音助手”，让 AI 协助生成项目和准备配置；服务商选择、凭据填写与真机语音测试需由你亲自完成。下方提供手动创建和排障参考。
 
 使用 SDK 内置的 voice 模板，在电脑上运行“设备麦克风 → ASR → LLM → TTS → 设备扬声器”。语音业务在 Application 中，不需要改 ESP32 固件，也不是让机器人芯片在本地运行大语言模型。
 
 ## 准备条件 {#prepare}
 
-先完成 [SDK 安装和设备配对](../../../../docs/sdk_zh.md)。本页按 SDK **0.1.12** 核对；使用尚未正式发布的 0.1.12 功能时，按安装指南的固定源码方式安装。先执行 `watcherobot app init --help` 和 `watcherobot app configure --help`，确认本机命令可用。
+先完成 [SDK 安装和设备配对](../../../../docs/sdk_zh.md)，并确保已安装最新正式版 Python SDK。可先执行 `watcherobot app init --help` 和 `watcherobot app configure --help`，确认本机命令可用。
 
 默认模板使用火山 ASR、通义 LLM、火山 TTS。先在 [火山引擎控制台](https://console.volcengine.com/)和[阿里云百炼控制台](https://bailian.console.aliyun.com/)开通自己的服务并取得凭据。服务可能收费，资源、音色和账号权限由供应商决定。音频和文本会发送给配置的服务，不要使用不愿上传的录音进行测试。
 
@@ -49,7 +49,7 @@ watcherobot app run
 
 保持机器人处于 Desktop Link、设备已连接。对机器人说一句话，等待回答，再追问上一轮内容。默认是“说完 → 回答 → 继续听”的半双工流程，不支持语音抢话打断。不要同时运行另一个占用麦克风或扬声器的应用。
 
-`app check` 通过不代表云模型可调用或声音可听见。验收时分别确认识别文字、模型回答、合成音频与设备实际播放。
+`app check` 仅校验本地工程与配置格式；启动运行后建议依次确认语音识别结果、大模型回复、语音合成以及机器人扬声器播报是否正常。
 
 ## 常见问题 {#help}
 
@@ -58,4 +58,4 @@ watcherobot app run
 - 没声音：先用[原子能力](capabilities.md#audio)区分麦克风采集、TTS 服务和扬声器播放问题。
 - 直接执行 `python app.py` 报错：改用 `watcherobot app run`，由 Daemon 注入通道。
 
-完整配置与扩展接口见 [SDK 0.1.12 语音模板参考](https://github.com/orulink-ai/WatcheRobot_python_sdk/blob/cc0a31993b4fe1a607e75ad920ad013e5ddc934a/docs/voice-template.zh-CN.md)。本页做了源码核对，未代你调用付费服务或完成真机语音验收。
+完整配置与扩展接口见 [语音模板参考文档](https://github.com/orulink-ai/WatcheRobot_python_sdk/blob/main/docs/voice-template.zh-CN.md)。

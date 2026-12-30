@@ -29,19 +29,19 @@ Your AI will tell you where the project is, how to start it and what has not bee
 ## 03 · Connect and check the real experience
 
 ::: warning Motion safety first
-Leave safe clearance. A successful command does not prove physical position, and a timeout does not prove motion has stopped. Current servos have no physical position feedback.
+Current servos have no physical position feedback—a command acknowledgment or timeout does not guarantee the robot has reached its target or stopped moving. Clear the full travel range and watch the robot directly.
 :::
 
-See the [Python SDK quick start](/en/docs/sdk) for connection. Check only what your app uses:
+See the [Python SDK Quick Start](/en/docs/sdk) for connection. Check each feature your app uses:
 
 - **Photos:** inspect an actual photo captured during this test.
 - **Audio:** listen to the expected content; errors should be clear.
 - **Lights / motion:** observe the intended effect and safe range; an ACK is not a measured position.
 - **Repeated triggers:** no conflicting stacked tasks; failures allow explicit retries.
-- **Stop:** the app exits and releases its own resources without affecting other apps. Ask the AI to report cleanup it cannot confirm.
+- **Stop:** confirm the app exits cleanly and releases resources (such as camera, audio, or gimbal) without affecting other apps.
 
 ## Need more capabilities?
 
-[Capabilities and APIs](/en/products/watcherobot/capabilities) · [Voice applications](/en/products/watcherobot/voice) · [Community and support](/en/products/watcherobot/community)
+[Capabilities and APIs](/en/products/watcherobot/capabilities) · [Voice applications](/en/products/watcherobot/voice) · [Support and contribution](/en/products/watcherobot/community)
 
 This guide creates computer-side Python apps. For Custom MCP or device firmware paths, see the [Development Overview](/en/guide/develop).

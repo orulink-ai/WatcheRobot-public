@@ -56,4 +56,4 @@
 - 可复现步骤、预期结果和实际结果；
 - 脱敏后的相关日志。
 
-可以通过 [GitHub Issues](https://github.com/orulink-ai/WatcheRobot-public/issues) 或[微信社区](../products/watcherobot/community.md)交流；不要公开 Wi-Fi 密码、配对码或服务密钥。
+可以通过 [GitHub Issues](https://github.com/orulink-ai/WatcheRobot-public/issues) 或[支持与贡献](../products/watcherobot/community.md)中的社区渠道交流；不要公开 Wi-Fi 密码、配对码或服务密钥。

@@ -15,7 +15,7 @@ Download the [assembly BOM](../../../../hardware/pcb/bom/BOM_Assembly_整机组�
 | Watcher head | Purchase the corresponding module, or ask the project maintainers about sourcing | Compatibility with the body structure, interfaces, and paired firmware; a generic ESP32 board is not a replacement |
 | Custom servos | Ask maintainers for the model and sourcing options | Matching dimensions, connections, and feedback interface; do not select generic servos by appearance alone |
 | Body and base structures | Download models and print them yourself or use a printing service | Model revision, quantities, and printing requirements |
-| PCBs | Fabricate from the published design, then solder or order SMT assembly | A bare PCB is not a populated board |
+| PCBs | Fabricate from the published design, then solder or order SMT assembly | Bare PCBs require hand soldering or outsourced SMT assembly |
 | Cables, screws, and other assembly parts | Source from the assembly BOM; ask maintainers about a cable kit | Matching connectors, pin order, lengths, screw sizes, and mounting locations |
 | Battery and power parts | Source according to the BOM and assembly instructions | Correct specifications, connector, and polarity; fitting connectors do not establish compatibility |
 
@@ -29,7 +29,7 @@ If custom-part specifications or sourcing are unclear, contact maintainers throu
 
 Use the repository's [complete assembly STEP](../../../../hardware/3d-models/exports/WatcherRobot-mian.stp) to inspect component relationships or edit the structure. It is a structural reference; confirm printing settings in the corresponding model instructions.
 
-**Completion check:** you have counted and test-fitted the physical structures, not merely downloaded models.
+**Completion check:** all mechanical parts are fabricated, counted, and test-fitted.
 
 ## 3. Fabricate and populate the PCBs {#pcb}
 
@@ -60,13 +60,13 @@ Alternatively, provide the matching [Gerber files](../../../../hardware/pcb/gerb
 
 Inspect for incorrect, missing, reversed, poorly soldered, or bridged components. With power disconnected, check for abnormal shorts between power and ground. Do not connect the battery or head until these checks are complete.
 
-**Completion check:** you have populated, inspected boards, not just bare PCBs.
+**Completion check:** all boards are populated, soldered, visually inspected, and verified free of power-to-ground shorts.
 
 ## 4. Inventory, assemble, and wire {#assembly}
 
 While fabrication is underway, source the remaining parts from step 1. Sort deliveries and verify models, quantities, and connectors before assembly. Do not improvise with unidentified screws or cables.
 
-Start with the [whole-robot assembly tutorial](assembly.md), which provides visual parts clips, the complete video, and a chapter timeline. The [illustrated robot assembly instructions](https://mcnsslrwxv50.feishu.cn/wiki/PNhqwdCVEiqizvkelq9c2q7Qnth) remain a supplementary reference. Confirm holes, ribbon orientation, pin order, and screw lengths from the tutorial, BOM, and physical labels; this summary and wire colors alone are not wiring instructions.
+Start with the [whole-robot assembly tutorial](assembly.md), which provides visual parts clips, the complete video, and a chapter timeline; you can also refer to the [illustrated robot assembly guide](https://mcnsslrwxv50.feishu.cn/wiki/PNhqwdCVEiqizvkelq9c2q7Qnth) (Chinese). Always confirm hole positions, ribbon orientation, pin order, and screw lengths against the tutorial, BOM, and physical markings rather than wire colors alone.
 
 | Assembly area | Work to complete | Check |
 | --- | --- | --- |
@@ -93,7 +93,7 @@ Prepare the computer environment now; SDK installation is not required before pr
 
 An AI coding assistant can read the [release flashing Skill](../../../../skills/watche-release-flash/SKILL.md) to assist. Browser flashing only updates ESP32-S3; it does not replace the full installation here.
 
-**Completion check:** writes and verification succeed for the targets and SD resources are installed. This does not yet prove all hardware works.
+**Completion check:** head firmware, STM32 chassis firmware, and SD card resources are flashed and verified, ready for power-on and hardware checks.
 
 ## 6. Power on and verify the robot {#verify}
 
@@ -108,4 +108,4 @@ Follow [Getting started](getting-started.md) for networking and connection, then
 
 This completes the path from parts to a usable robot. Application development is optional; continue with the [SDK quick start](../../../../docs/sdk.md).
 
-> Illustrated PCB ordering is now available in [PCB Fabrication and SMT Assembly](../../../../docs/pcb-fabrication.md). Detailed assembly photographs remain in the linked Feishu guide and may require access permission. This page does not replace illustrations of every mounting location and pin connection; obtain those materials from maintainers before assembly if the guide cannot be opened.
+> For step-by-step illustrations and the assembly video, see [PCB Fabrication and SMT Assembly](../../../../docs/pcb-fabrication.md) and the [whole-robot assembly tutorial](assembly.md).

@@ -71,7 +71,7 @@ Go to [Software Downloads](../../guide/downloads.md) to get the mobile **WatcheR
 
 On first boot without saved Wi-Fi credentials, the robot opens provisioning automatically. You can also open **Settings → Wi-Fi**. Wait for Bluetooth advertising to be ready before scanning **Scan QR**.
 
-Enable phone Bluetooth and grant the app Bluetooth and camera permissions. Scan **inside the WatcheRobot app**, not WeChat or the system camera. The code identifies the robot and does not contain your Wi-Fi password. A connected robot shows network details instead. Use **Disconnect** only to change networks: it clears the saved Wi-Fi credentials.
+Enable phone Bluetooth and grant the app Bluetooth and camera permissions. Scan **inside the WatcheRobot App**, not WeChat or the system camera. The code identifies the robot and does not contain your Wi-Fi password. A connected robot shows network details instead. Use **Disconnect** only to change networks: it clears the saved Wi-Fi credentials.
 
 ### 2. Scan with the phone app
 
@@ -79,7 +79,7 @@ Open the app, tap **Scan QR code**, and scan the code on the robot's screen. Wai
 
 ### 3. Select a network and connect
 
-Select your **2.4 GHz Wi-Fi network (5 GHz is not supported)**, or tap **Enter network manually** to enter its name. Enter the Wi-Fi password and wait for **Connected successfully**. Confirm **Connected** and an IP address on the robot. A wrong password or timeout is not success; follow the app error to retry.
+Select your **2.4 GHz Wi-Fi network (5 GHz is not supported)**, or tap **Enter network manually** to enter its name. Enter the Wi-Fi password and wait for **Connected successfully**. Confirm **Connected** and an IP address on the robot. If you see a wrong-password or timeout error, follow the app prompt and retry.
 
 Provisioning is separate from phone control. After success notification and Bluetooth release by the app, the robot can return home; a manually opened Wi-Fi information page may stay open.
 
@@ -87,7 +87,7 @@ Provisioning is separate from phone control. After success notification and Blue
 Do not provision again if the robot is already on the correct Wi-Fi. Before connecting a computer, make sure it and the robot are on the same local network.
 :::
 
-SDK provisioning is also available; see the local [Python SDK quick start](../../../../../docs/sdk.md). Installing the SDK is not required for phone QR provisioning.
+SDK provisioning is also available; see the [Python SDK Quick Start](../../../../../docs/sdk.md). Installing the SDK is not required for phone QR provisioning.
 
 ## Connect a computer and SDK {#desktop}
 
@@ -95,13 +95,13 @@ SDK provisioning is also available; see the local [Python SDK quick start](../..
 2. Open **Desktop Link** on the robot.
 3. Read the six-digit **PAIR CODE** shown on screen.
 
-In Watcher Desktop, enter the code when prompted. For SDK access, first follow the [Python SDK installation instructions](../../../../../docs/sdk.md), then run:
+In Watcher Desktop, enter the code when prompted. For SDK access, first follow the [Python SDK Quick Start](../../../../../docs/sdk.md), then run:
 
 ```bash
 watcherobot robot pair 123456
 ```
 
-Replace `123456` with the robot's current code, not the example code above. Run `watcherobot robot status` to confirm the device is connected; saved pairing alone does not mean it is online. See [Getting started](../../guide/getting-started.md) for the full setup flow.
+Replace `123456` with the robot's current code, not the example code above. Run `watcherobot robot status` to confirm the robot is currently online and connected. See [Getting started](../../guide/getting-started.md) for the full setup flow.
 
 ## Connect a phone {#phone}
 
@@ -113,4 +113,4 @@ Replace `123456` with the robot's current code, not the example code above. Run 
 
 For connection problems, see [Troubleshooting](../../troubleshooting/index.md).
 
-Need a firmware update? Read the [flashing guide](../../../../../docs/flashing.md). Join our [WeChat community](community.md) to discuss usage and development.
+Need a firmware update? Read the [flashing guide](../../../../../docs/flashing.md). Visit [Support and contribution](community.md) to join the community and discuss usage and development.

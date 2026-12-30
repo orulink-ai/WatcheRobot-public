@@ -47,7 +47,7 @@
 
 ## 参与贡献 {#contribute}
 
-提交文档、硬件或工具改进前，先读 [GitHub 贡献指南](https://github.com/orulink-ai/WatcheRobot-public/blob/main/CONTRIBUTING_zh.md)；收录范围与发布要求见[仓库规则原文](https://github.com/orulink-ai/WatcheRobot-public/blob/main/docs/governance_zh.md)和[发布规则原文](https://github.com/orulink-ai/WatcheRobot-public/blob/main/docs/release-process_zh.md)。
+提交文档、硬件或工具改进前，先读 [GitHub 贡献指南](https://github.com/orulink-ai/WatcheRobot-public/blob/main/CONTRIBUTING_zh.md)；收录范围与发布要求见[仓库规则](https://github.com/orulink-ai/WatcheRobot-public/blob/main/docs/governance_zh.md)和[发布规则](https://github.com/orulink-ai/WatcheRobot-public/blob/main/docs/release-process_zh.md)。
 
 ## 隐私与安全报告 {#security}
 
@@ -55,7 +55,7 @@
 
 ## 操作教程与 AI 工具 {#tools}
 
-实际操作见[烧录指南](../../../../docs/flashing_zh.md)与 [SD 卡资源指南](../../../../docs/sd-card-assets_zh.md)；需要 AI 助手协助时，让它阅读 GitHub 原文[烧录 Skill](https://github.com/orulink-ai/WatcheRobot-public/blob/main/skills/watche-release-flash/SKILL_zh.md)或 [SD 卡写入 Skill](https://github.com/orulink-ai/WatcheRobot-public/blob/main/skills/watche-sd-card-write/SKILL_zh.md)。
+实际操作见[烧录指南](../../../../docs/flashing_zh.md)与 [SD 卡资源指南](../../../../docs/sd-card-assets_zh.md)；需要 AI 助手协助时，让它阅读 GitHub 上的[烧录 Skill](https://github.com/orulink-ai/WatcheRobot-public/blob/main/skills/watche-release-flash/SKILL_zh.md)或 [SD 卡写入 Skill](https://github.com/orulink-ai/WatcheRobot-public/blob/main/skills/watche-sd-card-write/SKILL_zh.md)。
 
 ## JOBY 支持 {#joby}
 

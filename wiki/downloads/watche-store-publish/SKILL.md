@@ -37,7 +37,7 @@ description: 根据用户目标与所在地区，协助校验、打包并上传 
 
 ## 必须守住的规则
 
-- **宿主机与芯片边界**：软件应用仅支持 `windows` / `macos`（不支持 `linux`），Python `>=3.10,<3.13`（桌面端锁定 `3.12.13` + `uv 0.11.16`）；固件仅支持 `esp32s3` 与 USB 串口烧录（`ota_supported: false`）。
+- **宿主机与芯片边界**：软件应用仅支持 `windows` / `macos`（不支持 `linux`），Python `>=3.10,<3.13`（由 Watcher Desktop 内置托管 Python 与 `uv` 运行时执行）；固件仅支持 `esp32s3` 与 USB 串口烧录（`ota_supported: false`）。
 - **禁止将固件包打入软件仓库**：关联固件必须独立发布到同 Provider 的固件仓库并通过 `requires_firmware` 引用。
 - **不覆盖已发布固件版本**：同一固件版本号不可覆写不同内容，修改固件必须递增三段版本号。
 - **不把令牌或 `.env` 写入源码或日志**：保持工作区干净，不泄漏 Gitee / Hugging Face 凭据。

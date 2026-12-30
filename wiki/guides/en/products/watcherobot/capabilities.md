@@ -26,7 +26,7 @@ English | [简体中文](../../../products/watcherobot/capabilities.md)
 | 02 | Continuous targets | `robot.motion.set_target()` | Either axis; no Job. Acceptance does not mean arrival. |
 | 03 | Preset action | `robot.motion.play_action()` | Installed device action ID, not a host path. |
 
-Requires `motion`. Finish with `robot.motion.stop()`. Do not compete with face tracking for the gimbal. Clear the surrounding space. The baseline does not guarantee different actuator curves for `linear` and `ease_in_out`.
+Requires `motion`. Finish with `robot.motion.stop()`. Do not compete with face tracking for the gimbal. Clear the surrounding space. Actual motion curves for `linear` and `ease_in_out` may not differ noticeably depending on the firmware version.
 
 ## Lights and display {#display}
 
@@ -47,7 +47,7 @@ End lights with `robot.lights.off()`. Firmware owns privacy indicators. Prefetch
 | 09 | Host file / PCM | `robot.audio.play_file()` / `play_pcm()` | `audio.stream`; PCM is 24 kHz, mono, 16-bit S16LE, up to 4 MiB. |
 | 10 | Microphone | `robot.microphone.open()` / `open_pcm()` / `record_pcm()` | `microphone`; Opus packets, PCM frames, timed recording. PCM output: 16 kHz, mono, 16-bit. |
 
-Ordinary playback and microphone capture are mutually exclusive. `play_pcm()` submits a complete buffer, not continuous writes. Opus packets are not PCM WAV; decoding needs host dependencies. Use `record_pcm()`, not the baseline's unsupported `record()`.
+Ordinary playback and microphone capture are mutually exclusive. `play_pcm()` submits a complete buffer, not continuous writes. Opus packets are not PCM WAV; decoding needs host dependencies. Use `record_pcm()` for timed recording (`record()` is not supported).
 
 ## Vision {#vision}
 
@@ -56,7 +56,7 @@ Ordinary playback and microphone capture are mutually exclusive. `play_pcm()` su
 | 11 | Photo capture | `camera.capture`, feedback additionally `camera.capture.feedback.v1` | `robot.camera.capture()` / `capture_with_feedback()` return JPEG. Feedback also uses display and sound; conflicts do not fall back to ordinary capture. |
 | 12 | Device inference | `vision.inference.v1`, preview additionally `vision.inference.preview.v1` | Query/select models, run inference, retrieve results and images. |
 
-Query installed models with `robot.vision.models()` and start with `robot.vision.start_inference(model_id, preview=True)`. Availability depends on paired Himax firmware and ESP32 build options; `verified` is not an accuracy guarantee. Stop existing tracking, inference, or recording before switching camera use.
+Query installed models with `robot.vision.models()` and start with `robot.vision.start_inference(model_id, preview=True)`. Availability depends on paired Himax firmware and ESP32 build options; `verified` indicates package integrity verification rather than model accuracy. Stop existing tracking, inference, or recording before switching camera use.
 
 ## Touch and roller {#inputs}
 
@@ -109,7 +109,6 @@ asyncio.run(main())
 
 Run synchronous device calls in a worker thread. ACK means acceptance; Jobs require terminal-state checks. `Job.wait()` timeouts do not stop hardware; cancellation requests do not prove it stopped. Release sessions with their respective `stop()` / `close()` methods.
 
-This catalog reflects documentation and static checks, not comprehensive physical validation. See [troubleshooting](../../troubleshooting/index.md) or the [community](community.md).
+Exact capability availability depends on your robot's firmware and advertised capabilities. See [Troubleshooting](../../troubleshooting/index.md) or [Support and contribution](community.md) if you run into issues.
 
-
-Want to turn these capabilities into your own program? Start with the recommended [AI agent + Skill app guide](../../guide/create-with-agent.md). This page remains the reference for individual APIs and limits.
+Want to turn these capabilities into your own app? Start with the recommended [AI agent + Skill app guide](../../guide/create-with-agent.md); use this page as a reference for individual APIs and limits.

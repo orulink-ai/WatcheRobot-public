@@ -20,8 +20,8 @@ Application 通过 `ApplicationContext.from_environment()` 接收注入通道，
 
 Application 运行时，Desktop 业务消息进入当前 Application，由它决定如何响应。不运行 Application 时，Daemon 才提供透明转发。自定义应用应处理或安全忽略不支持的桌面业务消息。
 
-## 版本与验收
+## 版本与排障建议
 
-本轮 Python 文档核对版本为 0.1.12。安装包、桌面端携带的运行时、源码子模块和机器人固件是不同版本来源；排查时分别记录。
+Python SDK 安装包、Watcher Desktop 桌面端运行时与机器人固件各自独立更新。排查问题或提交反馈时，建议同时记录 `watcherobot --version`、Watcher Desktop 版本以及机器人固件版本，方便快速定位兼容性问题。
 
-`app check`、命令 ACK、Job 完成和实际设备效果是不同层次的结果。正式使用前仍需验证实际设备与应用组合。
+使用 `watcherobot app check` 完成本地校验并通过 `watcherobot app run` 启动应用后，建议结合机器人实际的动作、灯光或音频反馈确认最终运行效果。

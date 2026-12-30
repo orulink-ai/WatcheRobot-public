@@ -2,7 +2,7 @@ English | [简体中文](spares_zh.md)
 
 # Parts and assembly
 
-Start with the whole-robot assembly workbook, then download board BOMs as needed. These links point to existing Excel files; there is no empty spare-parts template to fill in.
+Start with the whole-robot assembly workbook, then download the board BOM Excel files below for complete part numbers and quantities.
 
 | File | Purpose |
 | --- | --- |
@@ -14,6 +14,6 @@ Start with the whole-robot assembly workbook, then download board BOMs as needed
 
 See the [whole-robot assembly tutorial](../../wiki/guides/en/guide/assembly.md) for visual parts clips, screw groups, and the complete assembly video. Printable models are on [MakerWorld](https://makerworld.com.cn/zh/models/2911544-watcherobot); find PCB sources, Gerbers, placement files, and mechanical models in [hardware resources](../README.md).
 
-Match BOM, Gerber, and CPL revisions to the actual board. This index is not an inventory or purchasing record. Use the workbooks and assembly instructions for part numbers, quantities, screws, and cables; ask the maintainers about omissions rather than guessing substitutes.
+Match BOM, Gerber, and CPL revisions to the actual board. Use the workbooks and assembly instructions for part numbers, quantities, screws, and cables; ask the maintainers about omissions rather than guessing substitutes.
 
 After assembly and unpowered wiring checks, continue with [flashing and first use](../../docs/flashing.md).
