@@ -34,6 +34,10 @@
 
 二维码失效或无法加入时，请通过 [GitHub Issues](https://github.com/orulink-ai/WatcheRobot-public/issues) 反馈。
 
+## 常见问题（Q&A） {#faq}
+
+使用前或遇到疑问时，建议先查阅 [常见问题（Q&A）](faq.md)，涵盖 Wi-Fi 频段与下载入口、电源规格、语音打断与视觉能力边界、二次开发 / 自定义大模型 / MCP 依赖，以及硬件开源范围等高频问答。
+
 ## 提问与报错 {#report}
 
 先查看[故障排查](../../troubleshooting/index.md)。仍未解决时，在社区或 [GitHub Issues](https://github.com/orulink-ai/WatcheRobot-public/issues) 提供：

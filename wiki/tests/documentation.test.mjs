@@ -58,14 +58,14 @@ test('resource indexes and support rules use a single sidebar entry in each lang
   const removed = ['/hardware/pcb/spares', '/firmware/', '/docs/versions', '/docs/compatibility', '/CONTRIBUTING', '/SECURITY', '/docs/governance', '/docs/release-process', '/skills/watche-release-flash/', '/skills/watche-sd-card-write/', '/troubleshooting/', '/guide/client-and-device', '/guide/firmware-version-management'];
   for (const lang of ['zh', 'en']) {
     const prefix = lang === 'zh' ? '' : '/en';
-    const catalog = [hardwareLink, ...hardwareItems, ...removed, '/products/watcherobot/community', '/products/watcherobot/joby-support'].map(route => ({lang, route:prefix + route, title:route}));
+    const catalog = [hardwareLink, ...hardwareItems, ...removed, '/products/watcherobot/community', '/products/watcherobot/faq', '/products/watcherobot/joby-support'].map(route => ({lang, route:prefix + route, title:route}));
     const groups = buildSidebar(catalog, lang)[0].items;
     const hw = groups.find(g => g.text === (lang === 'zh' ? '硬件与教程' : 'Hardware & Tutorials'));
     assert.equal(hw.link, prefix + hardwareLink);
     assert.deepEqual(hw.items.map(i => i.link), hardwareItems.map(r => prefix + r));
     const support = groups.find(g => g.text === (lang === 'zh' ? '支持与贡献' : 'Support and contribution'));
     assert.equal(support.link, prefix + '/products/watcherobot/community');
-    assert.deepEqual(support.items.map(i => i.link), [prefix + '/products/watcherobot/joby-support']);
+    assert.deepEqual(support.items.map(i => i.link), [prefix + '/products/watcherobot/faq', prefix + '/products/watcherobot/joby-support']);
   }
 });
 
@@ -73,7 +73,7 @@ test('App & Firmware Dev unifies Python SDK, Custom MCP, and C SDK under clickab
   const userGuideItems = ['/guide/getting-started', '/guide/downloads', '/products/watcherobot/device-guide', '/docs/action-test'];
   const tutorialItems = ['/docs/pcb-fabrication', '/guide/assembly', '/guide/stickers', '/docs/flashing', '/docs/sd-card-assets', '/hardware/'];
   const pythonItems = ['/guide/create-with-agent', '/docs/sdk', '/products/watcherobot/capabilities', '/products/watcherobot/voice'];
-  const allRoutes = ['/', ...userGuideItems, '/guide/reproduction', ...tutorialItems, '/guide/develop', '/sdk/', ...pythonItems, '/guide/custom-mcp', '/docs/embedded-sdk', '/guide/marketplace', '/products/watcherobot/community', '/products/watcherobot/joby-support'];
+  const allRoutes = ['/', ...userGuideItems, '/guide/reproduction', ...tutorialItems, '/guide/develop', '/sdk/', ...pythonItems, '/guide/custom-mcp', '/docs/embedded-sdk', '/guide/marketplace', '/products/watcherobot/community', '/products/watcherobot/faq', '/products/watcherobot/joby-support'];
 
   for (const lang of ['zh', 'en']) {
     const prefix = lang === 'zh' ? '' : '/en';
@@ -115,7 +115,7 @@ test('App & Firmware Dev unifies Python SDK, Custom MCP, and C SDK under clickab
 
     assert.equal(groups[3].link, prefix + '/products/watcherobot/community');
     assert.equal(groups[3].collapsed, true);
-    assert.deepEqual(groups[3].items.map(i => i.link), [prefix + '/products/watcherobot/joby-support']);
+    assert.deepEqual(groups[3].items.map(i => i.link), [prefix + '/products/watcherobot/faq', prefix + '/products/watcherobot/joby-support']);
 
     // Older snapshots without /guide/develop, /sdk/, or /guide/custom-mcp must omit missing parent links and empty items.
     const legacy = buildSidebar([{lang, route: prefix + '/docs/sdk', title: 'SDK'}], lang)[0].items;
@@ -313,7 +313,7 @@ test('community channels use matching responsive cards in both languages', async
 });
 
 test('new guides have bilingual counterparts and locally owned image assets', async () => {
-  for (const name of ['device-guide', 'capabilities', 'community', 'voice']) {
+  for (const name of ['device-guide', 'capabilities', 'community', 'voice', 'faq']) {
     const zhPath = `wiki/guides/products/watcherobot/${name}.md`;
     const enPath = `wiki/guides/en/products/watcherobot/${name}.md`;
     const zh = await read(zhPath);
@@ -407,14 +407,33 @@ test('home puts the product image first and capability overview leads straight t
   }
 });
 
-test('Wiki brand uses the original ORULINK logo and links to the official website', async () => {
+test('Wiki brand uses the original ORULINK logo, tab favicons, and links to the official website', async () => {
   const config = await read('wiki/.vitepress/config.mts');
   assert.match(config, /siteTitle:\s*false/);
   assert.match(config, /logo:\s*\{\s*src:\s*'\/media\/docs\/images\/brand\/orulink-logo\.png',\s*alt:\s*'ORULINK'/);
   assert.match(config, /logoLink:\s*\{\s*link:\s*websiteUrl,\s*target:\s*'_self'/);
   assert.match(config, /process\.env\.WIKI_WEBSITE_URL\s*\?\?\s*'https:\/\/orulink\.ai\/'/);
+  for (const href of [
+    '/favicon.ico',
+    '/media/docs/images/brand/orulink-favicon-32.png',
+    '/media/docs/images/brand/orulink-favicon.svg',
+    '/media/docs/images/brand/orulink-apple-touch-icon.png',
+  ]) {
+    assert.ok(config.includes(href), `config.mts missing favicon link ${href}`);
+  }
+  // Legacy ICO/PNG must precede SVG so Chromium prefers the crisp vector SVG.
+  assert.ok(config.indexOf('/favicon.ico') < config.indexOf('/media/docs/images/brand/orulink-favicon.svg'));
+  assert.ok(config.indexOf('/media/docs/images/brand/orulink-favicon-32.png') < config.indexOf('/media/docs/images/brand/orulink-favicon.svg'));
   const logo = await readFile(resolve(root, 'docs/images/brand/orulink-logo.png'));
   assert.deepEqual([...logo.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  const faviconSvg = await read('docs/images/brand/orulink-favicon.svg');
+  assert.match(faviconSvg, /^<svg\b[^>]*viewBox="0 0 64 64"/);
+  for (const pngFile of ['docs/images/brand/orulink-favicon-32.png', 'docs/images/brand/orulink-apple-touch-icon.png']) {
+    const buf = await readFile(resolve(root, pngFile));
+    assert.deepEqual([...buf.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10], pngFile);
+  }
+  const faviconIco = await readFile(resolve(root, 'docs/images/brand/favicon.ico'));
+  assert.deepEqual([...faviconIco.subarray(0, 6)], [0, 0, 1, 0, 1, 0]);
   const css = await read('wiki/.vitepress/theme/custom.css');
   assert.doesNotMatch(css, /\.VPNavBarTitle \.title::before/);
   assert.match(css, /\.dark \.VPNavBarTitle \.logo\s*\{[^}]*invert\(1\)/s);
@@ -564,10 +583,75 @@ test('JOBY Support web flasher page is bilingual, linked from Support and contri
   assert.match(nginxSection, /proxy_cache_key "\$scheme\$proxy_host\$uri";/);
 });
 
+test('Q&A page under Support and contribution is bilingual, Markdown-native, and aligned with repository docs', async () => {
+  for (const prefix of ['', 'en/']) {
+    const community = await read(`wiki/guides/${prefix}products/watcherobot/community.md`);
+    assert.match(community, /faq\.md/, `${prefix}community.md should link to faq.md`);
+  }
+
+  const zhIds = [];
+  const enIds = [];
+  for (const [path, switcher, heading, idBucket] of [
+    ['wiki/guides/products/watcherobot/faq.md', '[English](../../en/products/watcherobot/faq.md) | 简体中文', '# 常见问题（Q&A）', zhIds],
+    ['wiki/guides/en/products/watcherobot/faq.md', 'English | [简体中文](../../../products/watcherobot/faq.md)', '# Frequently Asked Questions (Q&A)', enIds],
+  ]) {
+    const faq = await read(path);
+    assert.ok(faq.startsWith(switcher), path);
+    assert.match(faq, new RegExp(`^${heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'), path);
+    assert.deepEqual(
+      [...faq.matchAll(/^## .+\{#([^}]+)\}/gm)].map(m => m[1]),
+      ['getting-started', 'capabilities', 'development', 'open-source'],
+      path,
+    );
+    assert.equal([...faq.matchAll(/<div class="faq-group">/g)].length, 4, path);
+    const ids = [...faq.matchAll(/<details id="(q-[a-z0-9-]+)">/g)].map(m => m[1]);
+    assert.equal(ids.length, 15, path);
+    assert.equal(new Set(ids).size, ids.length, `duplicate details ids in ${path}`);
+    idBucket.push(...ids);
+    assert.match(faq, /2\.4 GHz/, path);
+    assert.match(faq, /5V \/ 2A/, path);
+    assert.match(faq, /MCP/, path);
+    // Factual alignments: RTC unsupported, firmware binary open / source closed, face tracking occupies gimbal.
+    assert.match(faq, /不支持 RTC|RTC.*not currently supported/i, path);
+    assert.match(faq, /源代码不开源|source code.*not open-sourced/i, path);
+    assert.match(faq, /占用相机与云台|occupies both the camera and gimbal/i, path);
+    assert.doesNotMatch(faq, /feishu\.cn|larksuite\.com|3\.cn\/|@[a-z0-9.-]+\.[a-z]{2,}/i, `${path} must remain clean of internal/private info`);
+  }
+  assert.deepEqual(zhIds, enIds, 'ZH and EN Q&A details IDs must match 1:1');
+
+  // Unified RTC policy across capabilities, voice, and homepage guides.
+  for (const path of [
+    'wiki/guides/products/watcherobot/capabilities.md',
+    'wiki/guides/en/products/watcherobot/capabilities.md',
+  ]) {
+    const cap = await read(path);
+    assert.doesNotMatch(cap, /app\.rtc\.start|rtc\.video\.mjpeg\.v1|rtc\.audio\.full_duplex\.v1/, path);
+  }
+  for (const path of [
+    'wiki/guides/products/watcherobot/voice.md',
+    'wiki/guides/en/products/watcherobot/voice.md',
+  ]) {
+    const voice = await read(path);
+    assert.doesNotMatch(voice, /\bRTC\b/, path);
+  }
+  assert.doesNotMatch(await read('README_zh.md'), /实时音视频/);
+  assert.doesNotMatch(await read('README.md'), /real-time audio\/video/i);
+
+  const css = await read('wiki/.vitepress/theme/custom.css');
+  assert.match(css, /\.vp-doc \.faq-group\s*\{/);
+  assert.match(css, /\.vp-doc \.faq-group details\[open\] > summary::before/);
+  assert.match(css, /@media \(forced-colors: active\)/);
+  const themeEntry = await read('wiki/.vitepress/theme/index.ts');
+  assert.match(themeEntry, /wrDetailsEnhance/);
+  assert.match(themeEntry, /beforeprint/);
+  assert.match(themeEntry, /afterprint/);
+});
+
 test('generated pages keep internal page and asset links resolvable in both languages', async () => {
   const output = await mkdtemp(resolve(tmpdir(), 'watche-doc-links-'));
   try {
     const catalog = await generate(root, output, 'main');
+    await access(resolve(output, 'public/favicon.ico'));
     const routes = new Set(catalog.map(page => page.route));
     for (const page of catalog) {
       const file = resolve(output, '.' + page.route + (page.route.endsWith('/') ? 'index.md' : '.md'));

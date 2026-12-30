@@ -5,6 +5,10 @@ import { jobyFirmwareDevProxyPlugin } from '../joby-dev-proxy.mjs';
 
 const websiteUrl = process.env.WIKI_WEBSITE_URL ?? 'https://orulink.ai/';
 const catalog = JSON.parse(readFileSync(new URL('../.generated/catalog.json', import.meta.url), 'utf8'));
+const optionalHeadLink = (generatedRelPath: string, attrs: Record<string, string>) =>
+  existsSync(new URL(`../.generated/public/${generatedRelPath}`, import.meta.url))
+    ? [['link', attrs] as [string, Record<string, string>]]
+    : [];
 export default defineConfig({
   srcDir:'.generated',
   vite:{
@@ -18,10 +22,13 @@ export default defineConfig({
   appearance:'dark',
   head:[
     ['meta', {name:'theme-color', content:'#050505'}],
-    // Older source snapshots may not include the website font assets.
-    ...(existsSync(new URL('../.generated/public/media/docs/fonts/brand.css', import.meta.url))
-      ? [['link', {rel:'stylesheet', href:'/media/docs/fonts/brand.css'}] as [string, Record<string, string>]]
-      : []),
+    // Older source snapshots may not include the website favicon or font assets.
+    // Order legacy ICO/PNG before SVG so Chromium-based browsers prefer the crisp vector SVG.
+    ...optionalHeadLink('favicon.ico', {rel:'icon', href:'/favicon.ico', sizes:'32x32'}),
+    ...optionalHeadLink('media/docs/images/brand/orulink-favicon-32.png', {rel:'icon', type:'image/png', sizes:'32x32', href:'/media/docs/images/brand/orulink-favicon-32.png'}),
+    ...optionalHeadLink('media/docs/images/brand/orulink-favicon.svg', {rel:'icon', type:'image/svg+xml', href:'/media/docs/images/brand/orulink-favicon.svg'}),
+    ...optionalHeadLink('media/docs/images/brand/orulink-apple-touch-icon.png', {rel:'apple-touch-icon', sizes:'180x180', href:'/media/docs/images/brand/orulink-apple-touch-icon.png'}),
+    ...optionalHeadLink('media/docs/fonts/brand.css', {rel:'stylesheet', href:'/media/docs/fonts/brand.css'}),
   ],
   locales:{
     root:{label:'简体中文', lang:'zh-CN', title:'WatcheRobot 文档', themeConfig:{

@@ -16,7 +16,6 @@ English | [简体中文](../../../products/watcherobot/capabilities.md)
 - **Touch and roller input**: receive back-touch, screen-tap, and roller events. [Touch and roller](#inputs)
 - **Face tracking and preview**: combine the camera and gimbal to follow a face and read images and tracking status. [Composed capabilities](#composed)
 - **Recording**: record audio, video, or both where supported, and retrieve the recordings. [Composed capabilities](#composed)
-- **Real-time audio/video**: control RTC sessions and integrate a media client to complete a call. [Composed capabilities](#composed)
 - **Behaviors and works**: play installed behaviors, complete works, or expression clips. [Composed capabilities](#composed)
 
 ## Motion {#motion}
@@ -57,7 +56,7 @@ Ordinary playback and microphone capture are mutually exclusive. `play_pcm()` su
 | 11 | Photo capture | `camera.capture`, feedback additionally `camera.capture.feedback.v1` | `robot.camera.capture()` / `capture_with_feedback()` return JPEG. Feedback also uses display and sound; conflicts do not fall back to ordinary capture. |
 | 12 | Device inference | `vision.inference.v1`, preview additionally `vision.inference.preview.v1` | Query/select models, run inference, retrieve results and images. |
 
-Query installed models with `robot.vision.models()` and start with `robot.vision.start_inference(model_id, preview=True)`. Availability depends on paired Himax firmware and ESP32 build options; `verified` is not an accuracy guarantee. Stop existing tracking, inference, recording, or RTC video before switching camera use.
+Query installed models with `robot.vision.models()` and start with `robot.vision.start_inference(model_id, preview=True)`. Availability depends on paired Himax firmware and ESP32 build options; `verified` is not an accuracy guarantee. Stop existing tracking, inference, or recording before switching camera use.
 
 ## Touch and roller {#inputs}
 
@@ -78,14 +77,11 @@ These combine resources; do not assume unrestricted parallel operation.
 | 16 | Face tracking | `robot.face_tracking.start()` / `stop()`; `face_tracking.control.v1` | Camera and gimbal. Stop with hold or recenter policy. |
 | 17 | Tracking preview | `robot.face_tracking.open_preview()`; `face_tracking.preview.v1` | Images, face boxes, telemetry; context exit closes preview and stops tracking. |
 | 18 | Recording | `robot.recordings.start()` / `start_host()` | `recording.device.v1` / `recording.host.v1`; check `recording.device.av.v1` for AV, `recording.screen_preview.v1` for screen preview. |
-| 19 | RTC | `app.rtc.start()` / `stop()` | Video: `rtc.video.mjpeg.v1`; duplex audio: `rtc.audio.full_duplex.v1`; AV: both. |
-| 20 | Behaviors, works, clips | `robot.behavior.play()`, `robot.works.play()` / `play_expression()` | Check `behavior`, `resource.work.play`, `resource.work.expression.play`; installed IDs only. |
+| 19 | Behaviors, works, clips | `robot.behavior.play()`, `robot.works.play()` / `play_expression()` | Check `behavior`, `resource.work.play`, `resource.work.expression.play`; installed IDs only. |
 
 Recording downloads contain manifests and WREC segments; MP4/WAV conversion runs on the host. Host recording `close()` only closes local reception: stop the device, consume the final frame, then close when ending early. Long host recordings require heartbeats every 5 seconds; unlimited device recordings also require heartbeats. Requested FPS is not guaranteed FPS.
 
-RTC `start()` controls a session; a real media client must exchange SDP/ICE. Success does not prove a connected call. `reset()` clears local state and cannot replace `stop()`.
-
-Works return acknowledgments, not Jobs. ASR, LLM, TTS, and AI conversation are Application-level model/service compositions, not hardware primitives.
+Works return acknowledgments, not Jobs. ASR, LLM, TTS, and AI conversation are Application-level model/service compositions, not hardware primitives. RTC real-time audio/video calling is not currently supported.
 
 ## Inspect capabilities in an Application {#inspect}
 

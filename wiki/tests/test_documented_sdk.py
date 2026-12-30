@@ -40,7 +40,6 @@ class DocumentedExamples(unittest.TestCase):
             },
             "recordings.py": {"RecordingsDomain": ["start", "start_host", "heartbeat"]},
             "application/context.py": {"ApplicationContext": ["from_environment"]},
-            "application/rtc.py": {"ApplicationRtc": ["start", "stop", "reset"]},
         }
         for file, classes in expected.items():
             tree = ast.parse((source / file).read_text(encoding="utf-8"))
