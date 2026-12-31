@@ -149,7 +149,7 @@ test('custom MCP developer guide is bilingual, covers shipped HTTP + native stdi
     // Public-repo hygiene: zero internal repo names, internal files, private links, product IDs, local paths, or ports.
     assert.doesNotMatch(
       text,
-      /feishu\.cn|D:\\|C:\\|local-mcp\.json|local-mcp\.jsonl|PR #|WatcheRobot_client|WatcheRobot-Workspace|WatcheRobot_esp32|dev_log|12336|12656|\bCOM\d+\b|192\.168\./,
+      /feishu\.cn|[CD]:\\|local-mcp\.json|local-mcp\.jsonl|PR #|WatcheRobot_client|WatcheRobot-Workspace|WatcheRobot_esp32|dev_log|12336|12656|\bCOM\d+\b|192\.168\./,
       `${path} contains disallowed internal/private reference`,
     );
 
