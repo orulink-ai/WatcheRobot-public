@@ -26,6 +26,7 @@ const groups = [
   ]],
   ['支持与贡献', 'Support and contribution', '/products/watcherobot/community', [
     '/products/watcherobot/faq',
+    '/troubleshooting/robot-logs',
     '/products/watcherobot/joby-support',
   ]],
 ];

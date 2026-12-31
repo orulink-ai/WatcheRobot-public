@@ -1,3 +1,4 @@
+import { defineAsyncComponent } from "vue";
 import DefaultTheme from "vitepress/theme";
 import SkillPrompt from "./SkillPrompt.vue";
 import MarketplacePrompt from "./MarketplacePrompt.vue";
@@ -75,6 +76,7 @@ export default {
     context.app.component("McpPrompt", McpPrompt);
     context.app.component("SoftwareDownload", SoftwareDownload);
     context.app.component("JobyFlasher", JobyFlasher);
+    context.app.component("RobotLogs", defineAsyncComponent(() => import("./RobotLogs.vue")));
     if (typeof window !== "undefined") {
       setupImageLightbox(context.router);
       setupDetailsEnhancements(context.router);

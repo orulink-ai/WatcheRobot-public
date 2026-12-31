@@ -4,6 +4,8 @@ English | [简体中文](../../troubleshooting/index.md)
 
 Start with the smallest failure domain. Do not clear user data or erase the entire flash as a first response.
 
+To share device logs with support, [export robot logs over USB](./robot-logs.md) without removing the SD card.
+
 ## QR provisioning fails
 
 - **Check the band first: the robot supports 2.4 GHz Wi-Fi only, not 5 GHz Wi-Fi.** Enable 2.4 GHz on the router. If both bands share a name and provisioning fails, temporarily separate their names and retry with 2.4 GHz instead of repeatedly changing passwords or resetting the robot.
